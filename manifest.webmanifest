@@ -1,0 +1,43 @@
+{
+  "name": "Mobile Shop Manager",
+  "short_name": "Shop Manager",
+  "description": "Cloud POS, stock, customer udhar and business reporting for a mobile and electronics shop.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "categories": ["business", "productivity", "finance"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New Sale",
+      "short_name": "Sale",
+      "url": "./#/sale"
+    },
+    {
+      "name": "Check Price",
+      "short_name": "Price",
+      "url": "./#/price"
+    },
+    {
+      "name": "Customer Khata",
+      "short_name": "Khata",
+      "url": "./#/customers"
+    }
+  ]
+}

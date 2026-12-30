@@ -1,0 +1,2846 @@
+<!DOCTYPE html>
+<html lang="ur" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>فلیکس پرنٹنگ شاپ POS و اسٹاک (v20.26)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-app: #eef4f5;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --teal: #0f766e;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at top right, #e6f4f1 0%, #eef4f5 48%, #f8fafc 100%);
+      color: var(--ink);
+      font-family: 'Noto Sans Arabic', 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+    .num { font-family: 'Inter', sans-serif; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+    .card {
+      background: var(--surface);
+      border: 1px solid #dbe5e8;
+      border-radius: 1.15rem;
+      box-shadow: 0 8px 22px rgba(15, 23, 42, 0.05);
+    }
+    .field {
+      width: 100%;
+      min-height: 44px;
+      padding: 0.55rem 0.8rem;
+      border-radius: 0.85rem;
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 0.9rem;
+    }
+    .field:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14); }
+    .hdr-btn {
+      min-height: 36px;
+      padding: 0.35rem 0.7rem;
+      border-radius: 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 800;
+      white-space: nowrap;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s ease, background-color 0.15s ease;
+    }
+    .hdr-btn:active { transform: scale(0.97); }
+    .btn-primary {
+      background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+      color: #ffffff;
+      font-weight: 800;
+      border-radius: 0.95rem;
+      min-height: 46px;
+      padding: 0.65rem 1rem;
+      box-shadow: 0 10px 20px rgba(13, 148, 136, 0.22);
+    }
+    .btn-touch {
+      min-height: 42px;
+      padding: 0.55rem 0.8rem;
+      border-radius: 0.85rem;
+      font-weight: 700;
+      transition: transform 0.12s ease;
+    }
+    .btn-touch:active, .btn-primary:active { transform: scale(0.98); }
+    .nav-tile.active {
+      background: linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+      color: #ffffff;
+      border-color: #0f766e;
+      box-shadow: 0 6px 14px rgba(15, 118, 110, 0.24);
+    }
+    .sidebar-tab.active {
+      background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+      color: #ffffff;
+    }
+    .bottom-safe { padding-bottom: calc(9.5rem + env(safe-area-inset-bottom, 0px)); }
+    @media print {
+      body { background: #fff !important; }
+      .no-print { display: none !important; }
+      #invoiceModal { display: flex !important; position: static !important; background: #fff !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bottom-safe lg:pb-8">
+
+  <!-- Visible On-Screen Error Banner -->
+  <div id="globalErr" class="no-print hidden fixed top-20 inset-x-3 z-[80] max-w-3xl mx-auto rounded-xl bg-rose-900 text-white px-4 py-2.5 text-xs font-bold shadow-lg flex items-center justify-between gap-2">
+    <span id="globalErrText"></span>
+    <button type="button" id="closeGlobalErr" class="px-2 py-0.5 rounded bg-white/15 shrink-0">✕</button>
+  </div>
+
+  <!-- Cloud loading splash (hidden as soon as the first cloud check finishes) -->
+  <div id="cloudLoading" class="no-print fixed inset-0 z-[90] flex items-center justify-center bg-[#eef4f5] p-6">
+    <div class="card px-5 py-4 text-center space-y-1">
+      <p class="text-sm font-extrabold text-slate-900">کلاؤڈ سے ڈیٹا لوڈ ہو رہا ہے…</p>
+      <p class="text-xs text-slate-500">تمام ڈیوائسز ایک ہی ڈیٹا استعمال کرتی ہیں</p>
+    </div>
+  </div>
+
+  <!-- First-Time Setup Screen (NO demo PINs) -->
+  <div id="setupGate" class="hidden min-h-screen flex items-center justify-center p-4">
+    <div class="card w-full max-w-md p-6 space-y-5">
+      <div class="text-center space-y-1.5">
+        <span class="inline-flex items-center px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-extrabold">v20.26 · پہلی بار سیٹ اپ</span>
+        <h1 class="text-xl font-extrabold text-slate-900">محفوظ PIN سیٹ کریں</h1>
+        <p class="text-xs text-slate-500">ایڈمن اور مینیجر کے لیے اپنے الگ PIN بنائیں (کم از کم 4 ہندسے)۔</p>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">دکان کا نام</label>
+          <input id="setupShopName" type="text" placeholder="اپنی دکان کا نام" class="field" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">نیا ایڈمن PIN *</label>
+            <input id="setupAdminPin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="••••" class="field num" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">تصدیق *</label>
+            <input id="setupAdminPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" placeholder="••••" class="field num" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">نیا مینیجر PIN *</label>
+            <input id="setupManagerPin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="••••" class="field num" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">تصدیق *</label>
+            <input id="setupManagerPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" placeholder="••••" class="field num" />
+          </div>
+        </div>
+        <p id="setupErr" class="hidden text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+        <button type="button" id="btnCompleteSetup" class="btn-primary w-full text-sm">محفوظ کریں اور ایپ کھولیں</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Login Gate (NO demo passwords/hints displayed) -->
+  <div id="loginGate" class="hidden min-h-screen flex items-center justify-center p-4">
+    <div class="card w-full max-w-md p-6 space-y-5">
+      <div class="text-center space-y-1.5">
+        <span class="inline-flex items-center px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-xs font-extrabold">v20.26 · محفوظ لاگ ان</span>
+        <h1 id="loginShopTitle" class="text-xl font-extrabold text-slate-900">فلیکس پرنٹنگ شاپ POS</h1>
+        <p class="text-xs text-slate-500">رول منتخب کریں اور اپنا PIN درج کریں</p>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">رول منتخب کریں</label>
+          <select id="loginRole" class="field">
+            <option value="admin">ایڈمن (Admin)</option>
+            <option value="manager">مینیجر (Manager)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">پاسورڈ / PIN</label>
+          <input id="loginPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="اپنا PIN درج کریں" class="field num" />
+        </div>
+        <p id="loginErr" class="hidden text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+        <button type="button" id="btnDoLogin" class="btn-primary w-full text-sm">لاگ ان کریں</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="appShell" class="hidden min-h-screen flex flex-col">
+    <!-- 2-Row Sticky Mobile Header (NO Backup/Restore button in header or dashboard) -->
+    <header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+      <div class="h-1 bg-gradient-to-r from-teal-700 via-emerald-500 to-indigo-600"></div>
+      <div class="max-w-7xl mx-auto px-3 py-2 space-y-2">
+        <!-- Row 1: App Title + Role Badge -->
+        <div class="flex items-center justify-between gap-2 min-w-0">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <div class="w-9 h-9 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0 shadow-sm" aria-hidden="true">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+              </svg>
+            </div>
+            <h1 id="shopNameHeader" class="text-sm sm:text-base font-extrabold text-slate-900 truncate min-w-0">فلیکس پرنٹنگ شاپ</h1>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="hidden md:inline-flex px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-extrabold">v20.26</span>
+            <span id="roleBadge" class="inline-flex px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-[11px] font-extrabold">ایڈمن</span>
+          </div>
+        </div>
+        <!-- Row 2: Subtitle + Logout Button -->
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-bold text-slate-500">موبائل POS و اسٹاک مینجمنٹ</span>
+          <button type="button" id="btnLogout" class="hdr-btn bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200">لاگ آؤٹ</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="max-w-7xl w-full mx-auto flex-1 flex gap-5 px-3 pt-4">
+      <!-- Desktop Sidebar -->
+      <aside class="no-print hidden lg:block w-60 shrink-0">
+        <div class="card p-3 space-y-1.5 sticky top-28">
+          <button type="button" data-tab="dashboard" class="sidebar-tab active w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold text-right">📊 ڈیش بورڈ</button>
+          <button type="button" data-tab="billing" class="sidebar-tab w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-100 text-right">🧾 بلنگ / نیا بل</button>
+          <button type="button" data-tab="stock" class="sidebar-tab w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-100 text-right">📦 اسٹاک و میٹریل</button>
+          <button type="button" data-tab="customers" class="sidebar-tab w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-100 text-right">👥 کسٹمر کھاتہ</button>
+          <button type="button" data-tab="vendors" class="sidebar-tab w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-100 text-right">🚚 وینڈر کھاتہ</button>
+          <button type="button" data-tab="cash" class="sidebar-tab w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-100 text-right">🏦 کیش و بینک</button>
+          <button type="button" data-tab="expenses" class="sidebar-tab w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-100 text-right">💸 خرچ</button>
+          <button type="button" data-tab="reports" class="sidebar-tab w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-100 text-right">📈 رپورٹس</button>
+          <button type="button" data-tab="settings" class="sidebar-tab w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-100 text-right">⚙️ سیٹنگز</button>
+        </div>
+      </aside>
+
+      <main class="flex-1 min-w-0 space-y-4">
+        <!-- 1. DASHBOARD -->
+        <section id="panel-dashboard" class="app-panel space-y-4">
+          <!-- Prominent Full-Width Quick-Action Hero Card for New Sale / Billing -->
+          <button
+            type="button"
+            id="btnDashHeroBilling"
+            data-tab="billing"
+            class="w-full rounded-2xl bg-gradient-to-l from-teal-700 via-teal-600 to-emerald-600 text-white p-4 sm:p-5 shadow-lg shadow-teal-900/20 border border-teal-500/40 flex items-center justify-between gap-3 text-right transition-transform active:scale-[0.99] hover:from-teal-800 hover:to-emerald-700"
+          >
+            <div class="flex items-center gap-3.5 min-w-0">
+              <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center shrink-0 text-2xl sm:text-3xl shadow-inner" aria-hidden="true">
+                🧾
+              </div>
+              <div class="min-w-0">
+                <p class="text-lg sm:text-xl font-extrabold leading-tight">نیا سیل / بل بنائیں</p>
+                <p class="text-xs sm:text-sm text-teal-50/95 font-medium mt-0.5 truncate">فوری بلنگ، فارمولا رقبہ اور ملٹی سیل قطار کھولیں</p>
+              </div>
+            </div>
+            <div class="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-white text-teal-800 px-3.5 py-2 text-xs sm:text-sm font-extrabold shadow-sm">
+              <span>بلنگ</span>
+              <span aria-hidden="true">←</span>
+            </div>
+          </button>
+
+          <!-- Quick Action Row: JSON Backup Download (Admin & Manager) -->
+          <button
+            type="button"
+            id="btnDashBackupJson"
+            class="w-full rounded-2xl bg-slate-900 hover:bg-slate-800 text-white px-4 py-3 shadow-sm border border-slate-700/60 flex items-center justify-between gap-3 text-right transition-transform active:scale-[0.99]"
+          >
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 text-lg" aria-hidden="true">
+                💾
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-extrabold leading-tight">JSON بیک اپ ڈاؤن لوڈ</p>
+                <p class="text-[11px] text-slate-300 font-medium truncate">ایڈمن اور مینیجر دونوں محفوظ کاپی ڈاؤن لوڈ کر سکتے ہیں</p>
+              </div>
+            </div>
+            <span class="shrink-0 inline-flex items-center gap-1 rounded-xl bg-emerald-500 text-slate-950 px-3 py-1.5 text-xs font-extrabold">
+              <span>ڈاؤن لوڈ</span>
+              <span aria-hidden="true">↓</span>
+            </span>
+          </button>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            <div class="card p-3.5 border-r-4 border-r-teal-600 min-w-0">
+              <p class="text-[11px] text-slate-500 font-bold">آج کی سیل</p>
+              <p id="kpiTodaySales" class="text-base sm:text-lg font-extrabold text-teal-800 num mt-1">Rs. 0</p>
+            </div>
+            <div class="card p-3.5 border-r-4 border-r-amber-500 min-w-0">
+              <p class="text-[11px] text-slate-500 font-bold">کل کسٹمر بقایا</p>
+              <p id="kpiReceivables" class="text-base sm:text-lg font-extrabold text-amber-700 num mt-1">Rs. 0</p>
+            </div>
+            <div class="card p-3.5 border-r-4 border-r-indigo-600 min-w-0">
+              <p class="text-[11px] text-slate-500 font-bold">کل وینڈر بقایا</p>
+              <p id="kpiVendorDues" class="text-base sm:text-lg font-extrabold text-indigo-700 num mt-1">Rs. 0</p>
+            </div>
+            <div class="card p-3.5 border-r-4 border-r-orange-500 min-w-0">
+              <p class="text-[11px] text-slate-500 font-bold">کم اسٹاک آئٹمز</p>
+              <p id="kpiLowStock" class="text-base sm:text-lg font-extrabold text-orange-700 num mt-1">0</p>
+            </div>
+            <div class="card p-3.5 border-r-4 border-r-rose-500 min-w-0">
+              <p class="text-[11px] text-slate-500 font-bold">آج کا خرچ</p>
+              <p id="kpiTodayExpense" class="text-base sm:text-lg font-extrabold text-rose-700 num mt-1">Rs. 0</p>
+            </div>
+            <div id="kpiPnlCard" class="card p-3.5 border-r-4 border-r-emerald-600 min-w-0">
+              <p class="text-[11px] text-slate-500 font-bold">اس ماہ منافع / نقصان</p>
+              <p id="kpiNetPnl" class="text-base sm:text-lg font-extrabold text-emerald-700 num mt-1">Rs. 0</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="card p-4 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-extrabold text-slate-900">موجودہ کیش و بینک</h2>
+                <button type="button" data-tab="cash" class="text-xs font-extrabold text-teal-700">ڈپازٹ کریں ←</button>
+              </div>
+              <div class="grid grid-cols-3 gap-2 text-xs">
+                <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5">
+                  <p class="text-emerald-800 font-bold text-[11px]">موجودہ کیش</p>
+                  <p id="dashCash" class="text-sm sm:text-base font-extrabold text-emerald-900 num mt-1">Rs. 0</p>
+                </div>
+                <div class="rounded-xl bg-indigo-50 border border-indigo-200 p-2.5">
+                  <p id="dashBankLabel" class="text-indigo-800 font-bold text-[11px] truncate">کل ڈپازٹس</p>
+                  <p id="dashBank" class="text-sm sm:text-base font-extrabold text-indigo-900 num mt-1">Rs. 0</p>
+                </div>
+                <div class="rounded-xl bg-teal-50 border border-teal-200 p-2.5">
+                  <p class="text-teal-800 font-bold text-[11px]">آج کا ڈپازٹ</p>
+                  <p id="dashTodayDeposit" class="text-sm sm:text-base font-extrabold text-teal-900 num mt-1">Rs. 0</p>
+                </div>
+              </div>
+            </div>
+            <div class="card p-4 space-y-2.5">
+              <h2 class="text-sm font-extrabold text-slate-900">اس ماہ کا خلاصہ</h2>
+              <div class="grid grid-cols-3 gap-2 text-xs">
+                <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+                  <p class="text-slate-500 font-bold">سیل</p>
+                  <p id="dashMonthSales" class="font-extrabold text-teal-800 num mt-0.5">Rs. 0</p>
+                </div>
+                <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+                  <p class="text-slate-500 font-bold">خریداری</p>
+                  <p id="dashMonthPurch" class="font-extrabold text-indigo-800 num mt-0.5">Rs. 0</p>
+                </div>
+                <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+                  <p class="text-slate-500 font-bold">خرچ</p>
+                  <p id="dashMonthExp" class="font-extrabold text-rose-700 num mt-0.5">Rs. 0</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-slate-900">حالیہ بلز</h3>
+              <button type="button" data-tab="billing" class="text-xs font-extrabold text-teal-700">+ نیا بل بنائیں</button>
+            </div>
+            <div id="dashRecentOrders" class="space-y-2"></div>
+          </div>
+        </section>
+
+        <!-- 2. POS / BILLING -->
+        <section id="panel-billing" class="app-panel hidden space-y-4">
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h2 class="text-base font-extrabold text-slate-900">گاہک کی تفصیل</h2>
+              <div class="flex items-center gap-2 flex-wrap">
+                <label class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 bg-slate-100 px-3 py-1.5 rounded-xl cursor-pointer">
+                  <input id="walkInToggle" type="checkbox" class="rounded accent-teal-700" />
+                  <span>واک ان کسٹمر</span>
+                </label>
+                <button type="button" id="btnOpenNewCustomer" class="btn-touch text-xs bg-teal-50 text-teal-800 border border-teal-200 px-3 py-1.5">+ نیا کسٹمر</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">گاہک کا نام *</label>
+                <input id="billCustomer" list="customerDatalist" type="text" placeholder="نام لکھیں یا منتخب کریں" class="field" />
+                <datalist id="customerDatalist"></datalist>
+                <p id="billCustomerDueHint" class="text-[11px] text-amber-700 font-bold mt-1 hidden"></p>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">فون / واٹس ایپ</label>
+                <input id="billPhone" type="tel" placeholder="0300-1234567" class="field num" />
+              </div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 items-end">
+              <div class="col-span-2">
+                <label class="block text-xs font-bold text-slate-700 mb-1">بل کی تاریخ</label>
+                <input id="billDate" type="date" class="field num" />
+              </div>
+              <button type="button" id="btnBillToday" class="btn-touch bg-slate-100 text-slate-800 text-xs border border-slate-200">آج کی تاریخ</button>
+            </div>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h2 class="text-base font-extrabold text-slate-900">آئٹم / فارمولا رقبہ</h2>
+              <span class="text-[11px] text-slate-500 font-bold">اسٹاک: <strong id="liveStockText" class="num text-slate-900">0</strong></span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">میٹریل</label>
+                <select id="billMaterial" class="field"></select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">تفصیل (اختیاری)</label>
+                <input id="billDesc" type="text" placeholder="مثلاً: دکان کا بورڈ، بینر" class="field" />
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">رقبہ فارمولا (+, -, *, /)</label>
+                <input id="billFormula" type="text" placeholder="مثلاً (10*4)+(2*3)" class="field num" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">رقبہ / مقدار</label>
+                <input id="billArea" type="number" step="0.01" min="0" inputmode="decimal" class="field num" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">ریٹ (فی یونٹ)</label>
+                <input id="billRate" type="number" min="0" step="0.01" inputmode="decimal" class="field num" />
+              </div>
+            </div>
+            <p id="customerRateHint" class="text-[11px] text-teal-800 font-bold hidden"></p>
+            <div class="flex items-center justify-between rounded-xl bg-teal-50 border border-teal-200 px-3 py-2 text-sm font-extrabold">
+              <span class="text-teal-900">آئٹم ٹوٹل (رقبہ × ریٹ):</span>
+              <span id="billItemTotal" class="num text-teal-800">Rs. 0</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button type="button" id="btnSaveNextSale" class="btn-touch bg-indigo-700 text-white text-xs sm:text-sm">+ قطار میں محفوظ اور اگلی سیل</button>
+              <button type="button" id="btnAddToBill" class="btn-primary text-xs sm:text-sm">بل میں شامل کریں</button>
+            </div>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-slate-900">ملٹی سیل بل قطار</h3>
+              <span id="saleQueueCount" class="text-xs px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 font-bold num">0</span>
+            </div>
+            <div id="draftItemsList" class="space-y-2"></div>
+            <div class="border-t border-slate-200 pt-3 space-y-1.5 text-sm">
+              <div class="flex justify-between"><span class="text-slate-600">کل مقدار:</span><span id="sumSqft" class="font-bold num">0.00</span></div>
+              <div class="flex justify-between text-base font-extrabold"><span>کل بل:</span><span id="sumTotal" class="num text-teal-700">Rs. 0</span></div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 pt-1">
+              <button type="button" data-paymode="CASH" class="paymode-btn btn-touch text-xs bg-emerald-700 text-white">کیش</button>
+              <button type="button" data-paymode="BANK" class="paymode-btn btn-touch text-xs bg-slate-100 text-slate-800">بینک</button>
+              <button type="button" data-paymode="SPLIT" class="paymode-btn btn-touch text-xs bg-slate-100 text-slate-800">دونوں</button>
+            </div>
+            <div id="payBoxCash"><input id="advCash" type="number" min="0" value="0" placeholder="کیش وصولی" class="field num" /></div>
+            <div id="payBoxBank" class="hidden"><input id="advBank" type="number" min="0" value="0" placeholder="بینک وصولی" class="field num" /></div>
+            <div id="payBoxSplit" class="hidden grid grid-cols-2 gap-2">
+              <input id="splitCash" type="number" min="0" value="0" placeholder="کیش حصہ" class="field num" />
+              <input id="splitBank" type="number" min="0" value="0" placeholder="بینک حصہ" class="field num" />
+            </div>
+            <div class="flex justify-between p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm font-extrabold">
+              <span class="text-amber-900">بقایا:</span><span id="sumBalance" class="num text-amber-800">Rs. 0</span>
+            </div>
+            <input id="billNote" type="text" placeholder="نوٹ (اختیاری)" class="field" />
+            <button type="button" id="btnSaveOrder" class="btn-primary w-full text-sm">بل محفوظ کریں اور اسٹاک کاٹیں</button>
+          </div>
+        </section>
+
+        <!-- 3. STOCK & MATERIALS -->
+        <section id="panel-stock" class="app-panel hidden space-y-4">
+          <div class="card p-4 space-y-3">
+            <h2 class="text-base font-extrabold text-slate-900">اسٹاک میں مال ایڈ کریں (خریداری)</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <select id="stockMaterialSel" class="field"></select>
+              <select id="stockVendorSel" class="field"></select>
+              <input id="stockAddQty" type="number" step="0.01" min="0" placeholder="مقدار (sq.ft / L / rolls / sheets)" class="field num" />
+            </div>
+            <!-- Roll Area Calculator for Add Stock -->
+            <div class="rounded-xl bg-teal-50/70 border border-teal-200 p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="text-xs font-extrabold text-teal-900">رول حساب (لمبائی × چوڑائی × رول تعداد)</span>
+                <span id="stockRollPreview" class="text-xs font-extrabold text-teal-800 num">کل رقبہ: 0 sq.ft</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <input id="stockRollLen" type="number" step="0.01" min="0" inputmode="decimal" placeholder="لمبائی (ft)" class="field num bg-white" />
+                <input id="stockRollWid" type="number" step="0.01" min="0" inputmode="decimal" placeholder="چوڑائی (ft)" class="field num bg-white" />
+                <input id="stockRollCnt" type="number" step="1" min="0" inputmode="numeric" placeholder="رول تعداد" class="field num bg-white" />
+              </div>
+            </div>
+            <!-- Rate Mode & Live Cost Calculator -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label for="stockRateMode" class="block text-xs font-bold text-slate-700 mb-1">قیمت کی قسم (Rate Mode)</label>
+                <select id="stockRateMode" class="field">
+                  <option value="sqft">فی اسکوائر فٹ / یونٹ (per sq.ft)</option>
+                  <option value="roll">فی رول (per roll)</option>
+                </select>
+              </div>
+              <div>
+                <label for="stockUnitRate" class="block text-xs font-bold text-slate-700 mb-1">ریٹ / قیمت (Rs.)</label>
+                <input id="stockUnitRate" type="number" step="0.01" min="0" inputmode="decimal" placeholder="مثلاً 45 یا 18000" class="field num" />
+              </div>
+            </div>
+            <div id="stockCostPreviewBox" class="rounded-xl bg-amber-50/80 border border-amber-200 px-3 py-2 text-xs flex items-center justify-between gap-2 flex-wrap">
+              <span id="stockCostPreviewText" class="font-extrabold text-amber-900">لاگت کا حساب: مقدار اور ریٹ درج کریں</span>
+              <span id="stockCostSubText" class="font-bold text-amber-800 num"></span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <input id="stockCost" type="number" min="0" step="0.01" placeholder="کل خرید لاگت (Rs.)" class="field num" />
+              <input id="stockNote" type="text" placeholder="ریفرنس / نوٹ" class="field" />
+            </div>
+            <button type="button" id="btnAddStock" class="btn-primary w-full text-sm">+ اسٹاک ایڈ کریں</button>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <h3 class="text-sm font-extrabold text-slate-900">نیا میٹریل شامل کریں</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <input id="newMatName" type="text" placeholder="نام (مثلاً: Cyan Ink / Flex)" class="field" />
+              <select id="newMatUnit" class="field">
+                <option value="sq.ft">sq.ft</option>
+                <option value="rolls">رولز (rolls)</option>
+                <option value="sheets">شیٹس (sheets)</option>
+                <option value="L">لیٹر (L) — انک / سیاہی</option>
+              </select>
+              <input id="newMatRate" type="number" min="1" placeholder="ریٹ / یونٹ" class="field num" />
+              <select id="newMatVendorSel" class="field"></select>
+            </div>
+            <!-- Roll Area Calculator for New Material (Optional Opening Stock) -->
+            <div class="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 space-y-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="text-xs font-extrabold text-indigo-900">اوپننگ رول حساب — اختیاری (لمبائی × چوڑائی × رول)</span>
+                <span id="newMatRollPreview" class="text-xs font-extrabold text-indigo-800 num">کل رقبہ: 0 sq.ft</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <input id="newMatRollLen" type="number" step="0.01" min="0" inputmode="decimal" placeholder="لمبائی (ft)" class="field num bg-white" />
+                <input id="newMatRollWid" type="number" step="0.01" min="0" inputmode="decimal" placeholder="چوڑائی (ft)" class="field num bg-white" />
+                <input id="newMatRollCnt" type="number" step="1" min="0" inputmode="numeric" placeholder="رول تعداد" class="field num bg-white" />
+              </div>
+            </div>
+            <button type="button" id="btnAddMaterial" class="btn-touch w-full bg-teal-50 text-teal-900 border border-teal-200 text-sm">نیا میٹریل محفوظ کریں</button>
+          </div>
+
+          <div class="card p-4 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-extrabold text-slate-900">موجودہ اسٹاک</h3>
+              <span class="text-[11px] text-slate-500">ترمیم/حذف صرف ایڈمن</span>
+            </div>
+            <div id="stockMaterialsList" class="space-y-2"></div>
+          </div>
+        </section>
+
+        <!-- 4. CUSTOMERS -->
+        <section id="panel-customers" class="app-panel hidden space-y-4">
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h2 class="text-base font-extrabold text-slate-900">کسٹمر کھاتہ و لیجر</h2>
+              <button type="button" id="btnKhataNewCustomer" class="btn-touch text-xs bg-teal-700 text-white">+ نیا کسٹمر / اوپننگ بقایا</button>
+            </div>
+            <input id="khataSearch" type="search" placeholder="نام یا فون تلاش کریں..." class="field" />
+            <div id="customerLedgerList" class="space-y-2.5"></div>
+          </div>
+        </section>
+
+        <!-- 5. VENDORS -->
+        <section id="panel-vendors" class="app-panel hidden space-y-4">
+          <div class="card p-4 space-y-3">
+            <h2 class="text-base font-extrabold text-slate-900">نیا وینڈر / لیجر اکاؤنٹ شامل کریں</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <input id="newVendName" type="text" placeholder="وینڈر کا نام" class="field" />
+              <input id="newVendPhone" type="tel" placeholder="فون نمبر" class="field num" />
+              <input id="newVendOpening" type="number" min="0" placeholder="ابتدائی بقایا (Rs.)" class="field num" />
+            </div>
+            <button type="button" id="btnAddVendor" class="btn-primary w-full text-sm">+ وینڈر محفوظ کریں</button>
+          </div>
+          <div class="card p-4 space-y-2.5">
+            <h3 class="text-sm font-extrabold text-slate-900">وینڈر کھاتہ و ادائیگیاں</h3>
+            <div id="vendorLedgerList" class="space-y-2.5"></div>
+          </div>
+        </section>
+
+        <!-- 6. CASH & BANK DEPOSITS -->
+        <section id="panel-cash" class="app-panel hidden space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="card p-4 border-r-4 border-r-emerald-600">
+              <p class="text-[11px] font-bold text-slate-500">موجودہ کیش (Cash in Hand)</p>
+              <p id="cashPanelInHand" class="text-lg font-extrabold text-emerald-800 num mt-1">Rs. 0</p>
+            </div>
+            <div class="card p-4 border-r-4 border-r-indigo-600">
+              <p class="text-[11px] font-bold text-slate-500">کل بینک ڈپازٹ (Total Deposits)</p>
+              <p id="cashPanelTotalDep" class="text-lg font-extrabold text-indigo-800 num mt-1">Rs. 0</p>
+            </div>
+            <div class="card p-4 border-r-4 border-r-teal-600">
+              <p class="text-[11px] font-bold text-slate-500">آج کا ڈپازٹ (Today's Deposit)</p>
+              <p id="cashPanelTodayDep" class="text-lg font-extrabold text-teal-800 num mt-1">Rs. 0</p>
+            </div>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h2 class="text-base font-extrabold text-slate-900">بینک میں کیش جمع کرائیں</h2>
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">کیش سے بینک ٹرانسفر</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">تاریخ</label>
+                <input id="depDate" type="date" class="field num" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">رقم (Rs.) *</label>
+                <input id="depAmount" type="number" min="1" step="0.01" inputmode="decimal" placeholder="مثلاً 25000" class="field num" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">بینک کا نام / اکاؤنٹ *</label>
+                <input id="depBankName" list="bankSuggestions" type="text" placeholder="Meezan Bank / HBL" class="field" />
+                <datalist id="bankSuggestions">
+                  <option value="Meezan Bank"></option>
+                  <option value="HBL"></option>
+                  <option value="UBL"></option>
+                  <option value="Allied Bank"></option>
+                  <option value="MCB"></option>
+                  <option value="JazzCash"></option>
+                  <option value="EasyPaisa"></option>
+                </datalist>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">ریفرنس / سلپ نمبر (اختیاری)</label>
+                <input id="depReference" type="text" placeholder="مثلاً: SLIP-1024" class="field num" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">تفصیل / نوٹ (اختیاری)</label>
+                <input id="depNote" type="text" placeholder="اضافی تفصیل" class="field" />
+              </div>
+            </div>
+            <button type="button" id="btnAddDeposit" class="btn-primary w-full text-sm">🏦 بینک میں ڈپازٹ محفوظ کریں</button>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h3 class="text-sm font-extrabold text-slate-900">بینک ڈپازٹ ہسٹری</h3>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-800">کل منتخب: <strong id="depFilteredTotal" class="num">Rs. 0</strong></span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <input id="depSearch" type="search" placeholder="بینک، ریفرنس یا نوٹ..." class="field" />
+              <input id="depFromDate" type="date" class="field num" aria-label="تاریخ سے" />
+              <input id="depToDate" type="date" class="field num" aria-label="تاریخ تک" />
+              <button type="button" id="btnDepClearFilters" class="btn-touch bg-slate-100 text-slate-800 text-xs border border-slate-200">فلٹر صاف کریں</button>
+            </div>
+            <div id="bankDepositsList" class="space-y-2"></div>
+          </div>
+        </section>
+
+        <!-- 7. EXPENSES -->
+        <section id="panel-expenses" class="app-panel hidden space-y-4">
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <h2 class="text-base font-extrabold text-slate-900">نیا خرچ شامل کریں</h2>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200">آج کا خرچ: <strong id="expTodayTotal" class="num">Rs. 0</strong></span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">تاریخ</label>
+                <input id="expDate" type="date" class="field num" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">قسم (Category)</label>
+                <select id="expCategory" class="field">
+                  <option value="کرایہ">کرایہ</option>
+                  <option value="بجلی">بجلی</option>
+                  <option value="تنخواہ">تنخواہ</option>
+                  <option value="سیاہی یا مٹیریل">سیاہی یا مٹیریل</option>
+                  <option value="مرمت">مرمت</option>
+                  <option value="متفرق">متفرق</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">رقم (Rs.) *</label>
+                <input id="expAmount" type="number" min="1" step="0.01" inputmode="decimal" placeholder="مثلاً 1500" class="field num" />
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">تفصیل / عنوان *</label>
+                <input id="expTitle" type="text" placeholder="مثلاً: دکان کا بجلی بل" class="field" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">نوٹس (اختیاری)</label>
+                <input id="expNotes" type="text" placeholder="اضافی تفصیل" class="field" />
+              </div>
+            </div>
+            <button type="button" id="btnAddExpense" class="btn-primary w-full text-sm">+ خرچ محفوظ کریں</button>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h3 class="text-sm font-extrabold text-slate-900">اخراجات کی فہرست</h3>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-800">کل منتخب: <strong id="expFilteredTotal" class="num">Rs. 0</strong></span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input id="expSearch" type="search" placeholder="عنوان یا نوٹ تلاش کریں..." class="field" />
+              <select id="expFilterCat" class="field">
+                <option value="ALL">تمام اقسام</option>
+                <option value="کرایہ">کرایہ</option>
+                <option value="بجلی">بجلی</option>
+                <option value="تنخواہ">تنخواہ</option>
+                <option value="سیاہی یا مٹیریل">سیاہی یا مٹیریل</option>
+                <option value="مرمت">مرمت</option>
+                <option value="متفرق">متفرق</option>
+              </select>
+              <button type="button" id="btnExpClearFilters" class="btn-touch bg-slate-100 text-slate-800 text-xs border border-slate-200">فلٹر صاف کریں</button>
+            </div>
+            <div id="expensesList" class="space-y-2"></div>
+          </div>
+        </section>
+
+        <!-- 8. REPORTS (ALL 7 WITH DATE-TO-DATE FILTER) -->
+        <section id="panel-reports" class="app-panel hidden space-y-4">
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <h2 class="text-base font-extrabold text-slate-900">رپورٹس (Date-to-Date)</h2>
+              <div class="flex items-center gap-2">
+                <button type="button" id="btnExportCsv" class="hdr-btn bg-slate-900 text-white">CSV ڈاؤن لوڈ</button>
+                <button type="button" id="btnPrintReport" class="hdr-btn border border-slate-300 bg-white text-slate-800">پرنٹ</button>
+              </div>
+            </div>
+
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">تاریخ سے (From)</label>
+                  <input id="repFromDate" type="date" class="field num" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-600 mb-1">تاریخ تک (To)</label>
+                  <input id="repToDate" type="date" class="field num" />
+                </div>
+              </div>
+              <div class="grid grid-cols-4 gap-1.5">
+                <button type="button" data-preset="today" class="rep-preset-btn btn-touch min-h-[36px] text-xs bg-white border border-slate-300 text-slate-800">آج</button>
+                <button type="button" data-preset="week" class="rep-preset-btn btn-touch min-h-[36px] text-xs bg-white border border-slate-300 text-slate-800">اس ہفتے</button>
+                <button type="button" data-preset="month" class="rep-preset-btn btn-touch min-h-[36px] text-xs bg-white border border-slate-300 text-slate-800">اس ماہ</button>
+                <button type="button" data-preset="all" class="rep-preset-btn btn-touch min-h-[36px] text-xs bg-white border border-slate-300 text-slate-800">سب</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+              <button type="button" data-reptype="daily" class="rep-tab btn-touch text-xs bg-teal-700 text-white">روزانہ سیل</button>
+              <button type="button" data-reptype="customer" class="rep-tab btn-touch text-xs bg-slate-100 text-slate-800">کسٹمر لیجر</button>
+              <button type="button" data-reptype="vendor" class="rep-tab btn-touch text-xs bg-slate-100 text-slate-800">وینڈر بقایا</button>
+              <button type="button" data-reptype="stock" class="rep-tab btn-touch text-xs bg-slate-100 text-slate-800">اسٹاک رپورٹ</button>
+              <button type="button" data-reptype="expense" class="rep-tab btn-touch text-xs bg-slate-100 text-slate-800">خرچ کی رپورٹ</button>
+              <button type="button" data-reptype="pnl" class="rep-tab btn-touch text-xs bg-slate-100 text-slate-800">منافع و نقصان</button>
+              <button type="button" data-reptype="cash" class="rep-tab btn-touch text-xs bg-slate-100 text-slate-800">کیش و بینک</button>
+            </div>
+
+            <div id="repFiltersCustomer" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select id="repCustomerSel" class="field"></select>
+              <select id="repCustMode" class="field">
+                <option value="all">تمام کسٹمرز</option>
+                <option value="due">صرف بقایا والے</option>
+              </select>
+            </div>
+            <div id="repFiltersVendor" class="hidden">
+              <select id="repVendorSel" class="field"></select>
+            </div>
+            <div id="repFiltersStock" class="hidden">
+              <select id="repStockMode" class="field">
+                <option value="all">تمام اسٹاک</option>
+                <option value="low">صرف کم اسٹاک</option>
+              </select>
+            </div>
+            <div id="repFiltersExpense" class="hidden">
+              <select id="repExpCatSel" class="field">
+                <option value="ALL">تمام اقسام</option>
+                <option value="کرایہ">کرایہ</option>
+                <option value="بجلی">بجلی</option>
+                <option value="تنخواہ">تنخواہ</option>
+                <option value="سیاہی یا مٹیریل">سیاہی یا مٹیریل</option>
+                <option value="مرمت">مرمت</option>
+                <option value="متفرق">متفرق</option>
+              </select>
+            </div>
+            <div id="repSummaryCards" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+          </div>
+          <div id="repOutputBody" class="card p-4 space-y-2.5"></div>
+        </section>
+
+        <!-- 9. SETTINGS -->
+        <section id="panel-settings" class="app-panel hidden space-y-4">
+          <div class="card p-4 space-y-3">
+            <h2 class="text-base font-extrabold text-slate-900">دکان و بینک کی سیٹنگز</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <input id="cfgShopName" type="text" placeholder="دکان کا نام" class="field" />
+              <input id="cfgBankName" type="text" placeholder="بینک کا نام" class="field" />
+              <input id="cfgBankAcc" type="text" placeholder="اکاؤنٹ / IBAN" class="field num" />
+            </div>
+            <button type="button" id="btnSaveSettings" class="btn-primary w-full text-sm">سیٹنگز محفوظ کریں</button>
+          </div>
+
+          <div id="adminPinSection" class="card p-4 space-y-3">
+            <h3 class="text-sm font-extrabold text-slate-900">ایڈمن و مینیجر PIN تبدیل کریں (صرف ایڈمن)</h3>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="cfgAdminPin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="نیا ایڈمن PIN" class="field num" />
+              <input id="cfgAdminPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" placeholder="ایڈمن تصدیق" class="field num" />
+              <input id="cfgManagerPin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="نیا مینیجر PIN" class="field num" />
+              <input id="cfgManagerPinConfirm" type="password" inputmode="numeric" autocomplete="new-password" placeholder="مینیجر تصدیق" class="field num" />
+            </div>
+            <button type="button" id="btnSavePins" class="btn-touch w-full bg-indigo-700 text-white text-sm">PIN محفوظ کریں</button>
+          </div>
+
+          <!-- Admin-only JSON Backup & File-only Restore -->
+          <div id="adminBackupSection" class="card p-4 space-y-3">
+            <h3 class="text-sm font-extrabold text-slate-900">JSON بیک اپ اور فائل ریسٹور (صرف ایڈمن)</h3>
+            <p class="text-xs text-slate-500">اپنا ڈیٹا <span class="num">.json</span> فائل میں ڈاؤن لوڈ کریں یا محفوظ کی گئی <span class="num">.json</span> فائل سے ریسٹور کریں۔</p>
+            <button type="button" id="btnDownloadBackupJson" class="btn-primary w-full text-sm">JSON بیک اپ ڈاؤن لوڈ کریں</button>
+            <div class="border-t border-slate-200 pt-3 space-y-2">
+              <label for="jsonRestoreFileInput" class="block text-xs font-extrabold text-slate-800">فائل سے ریسٹور کریں (.json)</label>
+              <input
+                id="jsonRestoreFileInput"
+                type="file"
+                accept=".json,application/json"
+                class="block w-full rounded-xl border border-slate-300 bg-slate-50 p-2 text-xs text-slate-700 file:ml-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-white hover:file:bg-slate-700 cursor-pointer"
+              />
+              <p id="backupStatusMsg" class="text-xs font-bold text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 min-h-[2.25rem]">
+                ڈاؤن لوڈ یا .json فائل منتخب کریں۔
+              </p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 2-Row Mobile Bottom Navigation (grid-cols-5 covering all 9 tabs) -->
+    <nav class="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 p-2">
+      <div class="max-w-xl mx-auto grid grid-cols-5 gap-1">
+        <button type="button" data-tab="dashboard" class="nav-tile active rounded-xl border border-slate-200 py-2 text-[10px] font-extrabold flex flex-col items-center gap-0.5"><span>📊</span><span>ڈیش بورڈ</span></button>
+        <button type="button" data-tab="billing" class="nav-tile rounded-xl border border-slate-200 bg-slate-50 text-slate-700 py-2 text-[10px] font-extrabold flex flex-col items-center gap-0.5"><span>🧾</span><span>بلنگ</span></button>
+        <button type="button" data-tab="stock" class="nav-tile rounded-xl border border-slate-200 bg-slate-50 text-slate-700 py-2 text-[10px] font-extrabold flex flex-col items-center gap-0.5"><span>📦</span><span>اسٹاک</span></button>
+        <button type="button" data-tab="customers" class="nav-tile rounded-xl border border-slate-200 bg-slate-50 text-slate-700 py-2 text-[10px] font-extrabold flex flex-col items-center gap-0.5"><span>👥</span><span>کسٹمر</span></button>
+        <button type="button" data-tab="vendors" class="nav-tile rounded-xl border border-slate-200 bg-slate-50 text-slate-700 py-2 text-[10px] font-extrabold flex flex-col items-center gap-0.5"><span>🚚</span><span>وینڈر</span></button>
+        <button type="button" data-tab="cash" class="nav-tile rounded-xl border border-slate-200 bg-slate-50 text-slate-700 py-2 text-[10px] font-extrabold flex flex-col items-center gap-0.5"><span>🏦</span><span>کیش</span></button>
+        <button type="button" data-tab="expenses" class="nav-tile rounded-xl border border-slate-200 bg-slate-50 text-slate-700 py-2 text-[10px] font-extrabold flex flex-col items-center gap-0.5"><span>💸</span><span>خرچ</span></button>
+        <button type="button" data-tab="reports" class="nav-tile rounded-xl border border-slate-200 bg-slate-50 text-slate-700 py-2 text-[10px] font-extrabold flex flex-col items-center gap-0.5"><span>📈</span><span>رپورٹس</span></button>
+        <button type="button" data-tab="settings" class="nav-tile rounded-xl border border-slate-200 bg-slate-50 text-slate-700 py-2 text-[10px] font-extrabold flex flex-col items-center gap-0.5"><span>⚙️</span><span>سیٹنگز</span></button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- New / Edit Customer Modal -->
+  <div id="customerModal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/60 p-3 flex items-center justify-center">
+    <div class="card w-full max-w-md p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 id="customerModalTitle" class="text-base font-extrabold text-slate-900">نیا کسٹمر و اوپننگ بقایا</h2>
+        <button type="button" id="closeCustomerModal" class="font-bold text-lg text-slate-500">✕</button>
+      </div>
+      <input id="custEditId" type="hidden" />
+      <input id="custName" type="text" placeholder="کسٹمر کا نام *" class="field" />
+      <input id="custPhone" type="tel" placeholder="فون / واٹس ایپ" class="field num" />
+      <input id="custOpening" type="number" min="0" placeholder="اوپننگ بقایا (Rs.)" class="field num" />
+      <input id="custNote" type="text" placeholder="نوٹ (اختیاری)" class="field" />
+      <button type="button" id="btnSaveCustomer" class="btn-primary w-full text-sm">محفوظ کریں</button>
+    </div>
+  </div>
+
+  <!-- Edit Material Modal (Admin Only) -->
+  <div id="editMatModal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/60 p-3 flex items-center justify-center">
+    <div class="card w-full max-w-md p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-extrabold text-slate-900">میٹریل ترمیم (صرف ایڈمن)</h2>
+        <button type="button" id="closeEditMatModal" class="font-bold text-lg text-slate-500">✕</button>
+      </div>
+      <input id="editMatId" type="hidden" />
+      <input id="editMatName" type="text" placeholder="نام" class="field" />
+      <div class="grid grid-cols-3 gap-2">
+        <input id="editMatRate" type="number" min="0" placeholder="ریٹ" class="field num" />
+        <input id="editMatSqft" type="number" step="0.01" min="0" placeholder="اسٹاک" class="field num" />
+        <input id="editMatLow" type="number" min="0" placeholder="کم الرٹ" class="field num" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="btnSaveMatEdit" class="btn-primary text-xs">محفوظ کریں</button>
+        <button type="button" id="btnDeleteMat" class="btn-touch bg-rose-600 text-white text-xs">حذف کریں</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Expense Modal (Admin Only) -->
+  <div id="editExpModal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/60 p-3 flex items-center justify-center">
+    <div class="card w-full max-w-md p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-extrabold text-slate-900">خرچ ترمیم (صرف ایڈمن)</h2>
+        <button type="button" id="closeEditExpModal" class="font-bold text-lg text-slate-500">✕</button>
+      </div>
+      <input id="editExpId" type="hidden" />
+      <div class="grid grid-cols-2 gap-2">
+        <input id="editExpDate" type="date" class="field num" />
+        <select id="editExpCategory" class="field">
+          <option value="کرایہ">کرایہ</option>
+          <option value="بجلی">بجلی</option>
+          <option value="تنخواہ">تنخواہ</option>
+          <option value="سیاہی یا مٹیریل">سیاہی یا مٹیریل</option>
+          <option value="مرمت">مرمت</option>
+          <option value="متفرق">متفرق</option>
+        </select>
+      </div>
+      <input id="editExpTitle" type="text" placeholder="تفصیل / عنوان" class="field" />
+      <input id="editExpAmount" type="number" min="1" step="0.01" placeholder="رقم (Rs.)" class="field num" />
+      <input id="editExpNotes" type="text" placeholder="نوٹس" class="field" />
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="btnSaveExpEdit" class="btn-primary text-xs">محفوظ کریں</button>
+        <button type="button" id="btnDeleteExp" class="btn-touch bg-rose-600 text-white text-xs">حذف کریں</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Bank Deposit Modal (Admin Only) -->
+  <div id="editDepModal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/60 p-3 flex items-center justify-center">
+    <div class="card w-full max-w-md p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-extrabold text-slate-900">بینک ڈپازٹ ترمیم (صرف ایڈمن)</h2>
+        <button type="button" id="closeEditDepModal" class="font-bold text-lg text-slate-500">✕</button>
+      </div>
+      <input id="editDepId" type="hidden" />
+      <div class="grid grid-cols-2 gap-2">
+        <input id="editDepDate" type="date" class="field num" />
+        <input id="editDepAmount" type="number" min="1" step="0.01" placeholder="رقم (Rs.)" class="field num" />
+      </div>
+      <input id="editDepBankName" list="bankSuggestions" type="text" placeholder="بینک کا نام / اکاؤنٹ" class="field" />
+      <input id="editDepReference" type="text" placeholder="ریفرنس / سلپ نمبر" class="field num" />
+      <input id="editDepNote" type="text" placeholder="تفصیل / نوٹ" class="field" />
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="btnSaveDepEdit" class="btn-primary text-xs">محفوظ کریں</button>
+        <button type="button" id="btnDeleteDep" class="btn-touch bg-rose-600 text-white text-xs">حذف کریں</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Action Modal (Collect Customer Due / Pay Vendor) -->
+  <div id="actionModal" class="no-print fixed inset-0 z-50 hidden bg-slate-950/60 p-3 flex items-center justify-center">
+    <div class="card w-full max-w-md p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 id="actionTitle" class="text-base font-extrabold text-slate-900">ادائیگی / وصولی</h2>
+        <button type="button" id="closeActionModal" class="font-bold text-lg text-slate-500">✕</button>
+      </div>
+      <p id="actionSubtitle" class="text-xs text-slate-600 num"></p>
+      <input id="actionAmount" type="number" min="1" placeholder="رقم (Rs.)" class="field num" />
+      <select id="actionChannel" class="field">
+        <option value="CASH">کیش (Cash)</option>
+        <option value="BANK">بینک (Bank)</option>
+      </select>
+      <button type="button" id="btnConfirmAction" class="btn-primary w-full text-sm">تصدیق کریں</button>
+    </div>
+  </div>
+
+  <!-- Confirm Modal (No native confirm()) -->
+  <div id="confirmModal" class="no-print fixed inset-0 z-[70] hidden bg-slate-950/70 p-3 flex items-center justify-center">
+    <div class="card w-full max-w-sm p-5 space-y-4">
+      <h3 class="text-base font-extrabold text-slate-900">تصدیق درکار ہے</h3>
+      <p id="confirmText" class="text-xs text-slate-700 leading-relaxed"></p>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="btnConfirmYes" class="btn-touch bg-rose-600 text-white text-xs">جی ہاں، جاری رکھیں</button>
+        <button type="button" id="btnConfirmNo" class="btn-touch bg-slate-100 text-slate-800 text-xs border border-slate-200">منسوخ کریں</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Invoice Modal -->
+  <div id="invoiceModal" class="fixed inset-0 z-50 hidden bg-slate-950/65 p-3 flex items-center justify-center overflow-y-auto">
+    <div class="card w-full max-w-lg p-5 space-y-4 my-auto">
+      <div class="flex items-start justify-between border-b border-slate-200 pb-3">
+        <div>
+          <h2 id="invShopName" class="text-lg font-extrabold text-slate-900">فلیکس پرنٹنگ شاپ</h2>
+          <p id="invMeta" class="text-xs text-slate-500 num"></p>
+        </div>
+        <button type="button" id="closeInvoiceModal" class="no-print font-bold text-lg text-slate-500">✕</button>
+      </div>
+      <div id="invBody" class="space-y-2 text-sm"></div>
+      <div class="no-print grid grid-cols-3 gap-2">
+        <button type="button" id="btnPrintInvoice" class="btn-touch bg-slate-900 text-white text-xs">پرنٹ</button>
+        <button type="button" id="btnShareInvWa" class="btn-touch bg-emerald-600 text-white text-xs">WhatsApp</button>
+        <button type="button" id="btnCloseInv" class="btn-touch border border-slate-300 text-slate-700 text-xs">بند</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="no-print fixed bottom-32 lg:bottom-6 left-1/2 -translate-x-1/2 z-[75] hidden bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg"></div>
+
+  <script>
+    (function () {
+      'use strict';
+      var STORAGE_KEY = 'flex_pos_tailwind_v20_26';
+      var LEGACY_KEYS = [
+        'flex_pos_tailwind_v20_25',
+        'flex_pos_tailwind_v20_24',
+        'flex_pos_tailwind_v20_23',
+        'flex_pos_tailwind_v20_22',
+        'flex_pos_tailwind_v20_21',
+        'flex_pos_tailwind_v20_20',
+        'flex_pos_tailwind_v20_19',
+        'flex_pos_tailwind_v20_18',
+        'flex_pos_tailwind_v20_17',
+        'flex_pos_tailwind_v20_16',
+        'flex_pos_tailwind_v20_15',
+        'flex_pos_tailwind_v20_14',
+        'flex_pos_tailwind_v20_13',
+        'flex_pos_tailwind_v20_12',
+        'flex_pos_tailwind_v20_11',
+        'flex_pos_tailwind_v20_10',
+        'flex_pos_tailwind_v20_7',
+        'flex_pos_tailwind_v20_stable',
+        'flex_pos_tailwind_v20_2',
+        'flex_pos_tailwind_v20_1',
+        'flex_pos_tailwind_v18_stable',
+        'flex_pos_tailwind_v14_clean'
+      ];
+      var ROLE_KEY = 'flex_pos_v20_26_role';
+
+      function byId(id) {
+        return document.getElementById(id);
+      }
+
+      function showGlobalError(msg) {
+        try {
+          var box = byId('globalErr');
+          var txt = byId('globalErrText');
+          if (box && txt) {
+            txt.textContent = String(msg || 'Unexpected error');
+            box.classList.remove('hidden');
+          }
+        } catch (e) {}
+      }
+
+      function toast(msg) {
+        try {
+          var el = byId('toast');
+          if (!el) return;
+          el.textContent = String(msg || '');
+          el.classList.remove('hidden');
+          clearTimeout(window.__toastTimer);
+          window.__toastTimer = setTimeout(function () {
+            el.classList.add('hidden');
+          }, 2400);
+        } catch (e) {}
+      }
+
+      function todayStr() {
+        return new Date().toISOString().slice(0, 10);
+      }
+
+      function monthStartStr() {
+        return todayStr().slice(0, 8) + '01';
+      }
+
+      function weekStartStr() {
+        var d = new Date();
+        var day = d.getDay();
+        var diff = d.getDate() - day + (day === 0 ? -6 : 1);
+        d.setDate(diff);
+        return d.toISOString().slice(0, 10);
+      }
+
+      function inRange(dateStr, from, to) {
+        var d = String(dateStr || '').slice(0, 10);
+        if (!d) return false;
+        if (from && d < from) return false;
+        if (to && d > to) return false;
+        return true;
+      }
+
+      function fmtRs(n) {
+        return 'Rs. ' + Number(n || 0).toLocaleString('en-US');
+      }
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+        });
+      }
+
+      // Synchronous pure-JS salted hash (never hangs in offline / HTTP / iframe previews)
+      function pureHash(str) {
+        var s = String(str || '');
+        var h1 = 0xdeadbeef ^ s.length;
+        var h2 = 0x41c6ce57 ^ s.length;
+        for (var i = 0; i < s.length; i++) {
+          var ch = s.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 2654435761);
+          h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+      }
+
+      function randomSalt() {
+        try {
+          if (window.crypto && window.crypto.getRandomValues) {
+            var arr = new Uint8Array(8);
+            window.crypto.getRandomValues(arr);
+            var out = '';
+            for (var i = 0; i < arr.length; i++) out += arr[i].toString(16).padStart(2, '0');
+            return out;
+          }
+        } catch (e) {}
+        return Math.random().toString(36).slice(2) + Date.now().toString(36);
+      }
+
+      function hashPin(pin, salt) {
+        return pureHash(String(salt || '') + ':' + String(pin || '').trim());
+      }
+
+      function askConfirm(message) {
+        return new Promise(function (resolve) {
+          var modal = byId('confirmModal');
+          var txt = byId('confirmText');
+          var yes = byId('btnConfirmYes');
+          var no = byId('btnConfirmNo');
+          if (!modal || !txt || !yes || !no) { resolve(false); return; }
+          txt.textContent = String(message || '');
+          modal.classList.remove('hidden');
+          function cleanup(val) {
+            modal.classList.add('hidden');
+            yes.onclick = null;
+            no.onclick = null;
+            resolve(val);
+          }
+          yes.onclick = function () { cleanup(true); };
+          no.onclick = function () { cleanup(false); };
+        });
+      }
+
+      function defaultState() {
+        return {
+          version: 'v20.26',
+          settings: { shopName: 'فلیکس پرنٹنگ شاپ', bankName: 'Meezan Bank', bankAccount: '' },
+          auth: {
+            configured: false,
+            adminSalt: '',
+            adminHash: '',
+            managerSalt: '',
+            managerHash: ''
+          },
+          cash: 0,
+          bank: 0,
+          materials: [
+            { id: 'm1', name: 'چائنا فلیکس 10ft', unit: 'sq.ft', rate: 85, sqft: 500, lowAlert: 150, vendorId: 'v1' },
+            { id: 'm2', name: 'اسٹار فلیکس 8ft', unit: 'sq.ft', rate: 130, sqft: 300, lowAlert: 100, vendorId: 'v1' },
+            { id: 'm3', name: 'انک / سیاہی (CMYK)', unit: 'L', rate: 2800, sqft: 8, lowAlert: 2, vendorId: 'v2' }
+          ],
+          customers: [
+            { id: 'c1', name: 'واک ان کسٹمر', phone: '', openingDue: 0, note: '' }
+          ],
+          customerRates: {},
+          vendors: [
+            { id: 'v1', name: 'الفتح فلیکس سپلائرز', phone: '', balance: 0, history: [] },
+            { id: 'v2', name: 'پاکستان پرنٹ میٹریل', phone: '', balance: 0, history: [] }
+          ],
+          expenses: [],
+          bankDeposits: [],
+          purchases: [],
+          orders: [],
+          ledger: []
+        };
+      }
+
+      function migrateState(rawObj) {
+        var base = defaultState();
+        var p = rawObj && typeof rawObj === 'object' ? rawObj : {};
+        var mats = Array.isArray(p.materials) && p.materials.length
+          ? p.materials.map(function (m) {
+              return {
+                id: String(m.id || 'm' + Math.random().toString(36).slice(2)),
+                name: String(m.name || 'میٹریل'),
+                unit: m.unit || 'sq.ft',
+                rate: Number(m.rate || 0),
+                sqft: Number(m.sqft || 0),
+                lowAlert: Number(m.lowAlert != null ? m.lowAlert : (m.unit === 'L' ? 2 : 100)),
+                vendorId: String(m.vendorId || '')
+              };
+            })
+          : base.materials;
+
+        var hasAuth = Boolean(p.auth && p.auth.configured && p.auth.adminHash && p.auth.managerHash);
+        return {
+          version: 'v20.26',
+          settings: Object.assign({}, base.settings, p.settings || {}),
+          auth: hasAuth
+            ? {
+                configured: true,
+                adminSalt: String(p.auth.adminSalt || ''),
+                adminHash: String(p.auth.adminHash || ''),
+                managerSalt: String(p.auth.managerSalt || ''),
+                managerHash: String(p.auth.managerHash || '')
+              }
+            : Object.assign({}, base.auth),
+          cash: Number.isFinite(Number(p.cash)) ? Number(p.cash) : 0,
+          bank: Number.isFinite(Number(p.bank)) ? Number(p.bank) : 0,
+          materials: mats,
+          customers: Array.isArray(p.customers) && p.customers.length ? p.customers : base.customers,
+          customerRates: p.customerRates && typeof p.customerRates === 'object' ? p.customerRates : {},
+          vendors: Array.isArray(p.vendors) ? p.vendors : base.vendors,
+          expenses: Array.isArray(p.expenses) ? p.expenses : [],
+          bankDeposits: Array.isArray(p.bankDeposits) ? p.bankDeposits : [],
+          purchases: Array.isArray(p.purchases) ? p.purchases : [],
+          orders: Array.isArray(p.orders) ? p.orders : [],
+          ledger: Array.isArray(p.ledger) ? p.ledger : []
+        };
+      }
+
+      function loadState() {
+        var keys = [STORAGE_KEY].concat(LEGACY_KEYS);
+        for (var i = 0; i < keys.length; i++) {
+          try {
+            var raw = localStorage.getItem(keys[i]);
+            if (!raw) continue;
+            var parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              var migrated = migrateState(parsed);
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated)); } catch (e) {}
+              return migrated;
+            }
+          } catch (e) {}
+        }
+        return defaultState();
+      }
+
+      var state = loadState();
+      var sessionRole = null;
+      try { sessionRole = sessionStorage.getItem(ROLE_KEY); } catch (e) {}
+      var payMode = 'CASH';
+      var draftItems = [];
+      var reportType = 'daily';
+      var activeInvoiceId = null;
+      var pendingAction = null;
+
+      function isAdmin() {
+        return sessionRole === 'admin';
+      }
+
+      function saveState() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+        cloudPush();
+      }
+
+      // ---------- Shared cloud sync (Supabase pos_docs — same cloud as the shop manager app) ----------
+      var CLOUD_URL = 'https://qtenxkwiftqqotweijlb.supabase.co';
+      var CLOUD_KEY = 'sb_publishable_GtHF-KktY2Mk4ol-FRqRTQ_JIIOrEkq';
+      var CLOUD_COLLECTION = 'flex_docs';
+      var CLOUD_DOC_ID = 'state';
+      var CLOUD_WRITER = 'w-' + Math.random().toString(36).slice(2, 10) + '-' + Date.now().toString(36);
+      var cloudClient = null;
+      var cloudTimer = null;
+      var cloudLastRev = '';
+      var cloudSeenRev = '';
+      var cloudApplying = false;
+      var cloudOfflineShown = false;
+
+      function cloudFail(msg) {
+        if (cloudOfflineShown) return;
+        cloudOfflineShown = true;
+        toast(msg || 'کلاؤڈ سے رابطہ نہیں — ڈیٹا اس ڈیوائس پر محفوظ ہے');
+        setTimeout(function () { cloudOfflineShown = false; }, 20000);
+      }
+
+      function cloudInit() {
+        try {
+          if (!window.supabase || !window.supabase.createClient) return false;
+          cloudClient = window.supabase.createClient(CLOUD_URL, CLOUD_KEY, {
+            auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+          });
+          return true;
+        } catch (e) {
+          cloudClient = null;
+          return false;
+        }
+      }
+
+      function cloudApplyPayload(payload) {
+        if (!payload || typeof payload !== 'object' || !payload.state || typeof payload.state !== 'object') return;
+        cloudApplying = true;
+        try {
+          cloudSeenRev = payload.rev || '';
+          state = migrateState(payload.state);
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+          if (byId('appShell')) syncAuthUI();
+          toast('کلاؤڈ سے نیا ڈیٹا موصول ہوا');
+        } catch (e) {
+          showGlobalError(e && e.message ? e.message : 'Cloud error');
+        }
+        cloudApplying = false;
+      }
+
+      function cloudPushNow() {
+        if (!cloudClient || cloudApplying) return;
+        cloudTimer = null;
+        var rev = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
+        cloudLastRev = rev;
+        var payload = { state: state, writer: CLOUD_WRITER, rev: rev, savedAt: new Date().toISOString() };
+        cloudClient.from('pos_docs')
+          .upsert({ collection: CLOUD_COLLECTION, id: CLOUD_DOC_ID, data: payload, updated_at: new Date().toISOString() }, { onConflict: 'collection,id' })
+          .then(function (res) { if (res && res.error) cloudFail('کلاؤڈ پر محفوظ نہیں ہوا — انٹرنیٹ چیک کریں'); })
+          .catch(function () { cloudFail('کلاؤڈ پر محفوظ نہیں ہوا — انٹرنیٹ چیک کریں'); });
+      }
+
+      function cloudPush() {
+        if (!cloudClient || cloudApplying) return;
+        if (cloudTimer) clearTimeout(cloudTimer);
+        cloudTimer = setTimeout(cloudPushNow, 350);
+      }
+
+      function cloudPull(onDone) {
+        if (!cloudClient) { if (onDone) onDone(); return; }
+        cloudClient.from('pos_docs')
+          .select('data')
+          .eq('collection', CLOUD_COLLECTION)
+          .eq('id', CLOUD_DOC_ID)
+          .maybeSingle()
+          .then(function (res) {
+            if (res && res.error) {
+              cloudFail('کلاؤڈ سے ڈیٹا لوڈ نہیں ہوا — انٹرنیٹ چیک کریں');
+            } else if (!res || !res.data) {
+              cloudPushNow();
+            } else {
+              var payload = res.data.data || {};
+              var sameOwn = payload.writer === CLOUD_WRITER && payload.rev === cloudLastRev;
+              var sameSeen = payload.rev && payload.rev === cloudSeenRev;
+              if (!sameOwn && !sameSeen) cloudApplyPayload(payload);
+            }
+            if (onDone) onDone();
+          })
+          .catch(function () {
+            cloudFail('کلاؤڈ سے ڈیٹا لوڈ نہیں ہوا — انٹرنیٹ چیک کریں');
+            if (onDone) onDone();
+          });
+      }
+
+      function cloudSubscribe() {
+        if (!cloudClient) return;
+        try {
+          cloudClient.channel('flex-sync-' + Math.random().toString(36).slice(2, 8))
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'pos_docs', filter: 'collection=eq.' + CLOUD_COLLECTION }, function (ev) {
+              var row = ev && ev.new;
+              if (!row || row.id !== CLOUD_DOC_ID) return;
+              var payload = row.data || {};
+              if (payload.writer === CLOUD_WRITER && payload.rev === cloudLastRev) return;
+              if (payload.rev && payload.rev === cloudSeenRev) return;
+              cloudApplyPayload(payload);
+            })
+            .subscribe();
+        } catch (e) {}
+      }
+
+      function cloudRefresh() {
+        if (!cloudClient || cloudApplying || cloudTimer) return;
+        cloudPull(null);
+      }
+
+      function cloudBindRefresh() {
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') cloudRefresh();
+        });
+        window.addEventListener('online', cloudRefresh);
+      }
+
+      function cloudStart(onBooted) {
+        var called = false;
+        var done = function () {
+          if (called) return;
+          called = true;
+          if (onBooted) onBooted();
+        };
+        if (!cloudInit()) { done(); return; }
+        cloudPull(done);
+        cloudSubscribe();
+        cloudBindRefresh();
+      }
+
+      function isWalkInCustomer(name) {
+        var k = String(name || '').trim().toLowerCase();
+        var tog = byId('walkInToggle');
+        return (tog && tog.checked) || !k || k === 'واک ان کسٹمر' || k === 'walk in' || k === 'walk-in';
+      }
+
+      function getCustomerDue(name) {
+        var key = String(name || '').trim().toLowerCase();
+        var c = state.customers.find(function (x) { return String(x.name || '').trim().toLowerCase() === key; });
+        var openDue = c ? Number(c.openingDue || 0) : 0;
+        var orderDue = state.orders
+          .filter(function (o) { return String(o.customer || '').trim().toLowerCase() === key; })
+          .reduce(function (s, o) { return s + Number(o.balance || 0); }, 0);
+        return openDue + orderDue;
+      }
+
+      function evalFormula(expr) {
+        var cleaned = String(expr || '').replace(/[×xX]/g, '*').replace(/[^0-9+\-*/().\s]/g, '').trim();
+        if (!cleaned) return null;
+        try {
+          var fn = new Function('return (' + cleaned + ');');
+          var val = fn();
+          if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+            return Math.round(val * 100) / 100;
+          }
+        } catch (e) {}
+        return null;
+      }
+
+      function applyCustomerRateIfAvailable() {
+        try {
+          var custEl = byId('billCustomer');
+          var matEl = byId('billMaterial');
+          var rateEl = byId('billRate');
+          var hint = byId('customerRateHint');
+          if (!custEl || !matEl || !rateEl || !hint) return;
+          var custName = custEl.value.trim();
+          var mat = state.materials.find(function (m) { return m.id === matEl.value; }) || state.materials[0];
+          if (!mat) return;
+          var key = custName.toLowerCase();
+          var savedRate = (!isWalkInCustomer(custName) && state.customerRates[key]) ? state.customerRates[key][mat.id] : undefined;
+          if (typeof savedRate === 'number' && savedRate > 0) {
+            rateEl.value = savedRate;
+            delete rateEl.dataset.manual;
+            hint.textContent = 'پچھلے بل کا ریٹ خود بخود منتخب: ' + fmtRs(savedRate) + ' (' + custName + ')';
+            hint.classList.remove('hidden');
+          } else {
+            if (!rateEl.dataset.manual) rateEl.value = mat.rate;
+            hint.classList.add('hidden');
+          }
+        } catch (e) {}
+      }
+
+      function getAdvance() {
+        if (payMode === 'CASH') {
+          return { cash: Math.max(0, parseFloat(byId('advCash').value) || 0), bank: 0 };
+        }
+        if (payMode === 'BANK') {
+          return { cash: 0, bank: Math.max(0, parseFloat(byId('advBank').value) || 0) };
+        }
+        return {
+          cash: Math.max(0, parseFloat(byId('splitCash').value) || 0),
+          bank: Math.max(0, parseFloat(byId('splitBank').value) || 0)
+        };
+      }
+
+      function recalcBilling(fromFormula) {
+        try {
+          var matEl = byId('billMaterial');
+          var mat = state.materials.find(function (m) { return m.id === matEl.value; }) || state.materials[0];
+          var unit = mat ? (mat.unit || 'sq.ft') : 'sq.ft';
+          byId('liveStockText').textContent = (mat ? Number(mat.sqft).toFixed(2) : '0.00') + ' ' + unit;
+
+          if (fromFormula) {
+            var parsed = evalFormula(byId('billFormula').value);
+            if (parsed !== null) byId('billArea').value = parsed;
+          }
+
+          var area = Math.max(0, parseFloat(byId('billArea').value) || 0);
+          var rate = Math.max(0, parseFloat(byId('billRate').value) || 0);
+          byId('billItemTotal').textContent = fmtRs(Math.round(area * rate));
+          byId('saleQueueCount').textContent = String(draftItems.length);
+
+          var listEl = byId('draftItemsList');
+          if (!draftItems.length) {
+            listEl.innerHTML = '<p class="text-xs text-slate-400">ابھی کوئی سیل قطار میں نہیں ہے۔</p>';
+          } else {
+            listEl.innerHTML = draftItems.map(function (it, i) {
+              var fTxt = it.formula ? esc(it.formula) + ' → ' : '';
+              return (
+                '<div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">' +
+                  '<div>' +
+                    '<p class="font-bold text-slate-900">سیل #' + (i + 1) + ': ' + esc(it.label) + '</p>' +
+                    '<p class="text-slate-500 num">' + fTxt + Number(it.area).toFixed(2) + ' ' + esc(it.unit || 'sq.ft') + ' × ' + fmtRs(it.rate) + '</p>' +
+                  '</div>' +
+                  '<div class="flex items-center gap-2">' +
+                    '<strong class="num">' + fmtRs(it.subtotal) + '</strong>' +
+                    '<button type="button" data-rm-draft="' + i + '" class="text-rose-600 font-bold px-1">✕</button>' +
+                  '</div>' +
+                '</div>'
+              );
+            }).join('');
+          }
+
+          var sumSqft = draftItems.reduce(function (s, i) { return s + Number(i.area || 0); }, 0);
+          var sumTotal = draftItems.reduce(function (s, i) { return s + Number(i.subtotal || 0); }, 0);
+          var adv = getAdvance();
+          byId('sumSqft').textContent = sumSqft.toFixed(2);
+          byId('sumTotal').textContent = fmtRs(sumTotal);
+          byId('sumBalance').textContent = fmtRs(Math.max(0, sumTotal - adv.cash - adv.bank));
+        } catch (e) {
+          showGlobalError(e.message);
+        }
+      }
+
+      function renderExpenses() {
+        var listEl = byId('expensesList');
+        if (!listEl) return;
+        var t = todayStr();
+        var todayTotal = (state.expenses || []).filter(function (e) { return e.date === t; }).reduce(function (s, e) { return s + Number(e.amount || 0); }, 0);
+        byId('expTodayTotal').textContent = fmtRs(todayTotal);
+
+        var q = (byId('expSearch').value || '').trim().toLowerCase();
+        var cat = byId('expFilterCat').value || 'ALL';
+        var filtered = (state.expenses || []).filter(function (e) {
+          if (cat !== 'ALL' && e.category !== cat) return false;
+          if (q && String(e.title || '').toLowerCase().indexOf(q) === -1 && String(e.notes || '').toLowerCase().indexOf(q) === -1) return false;
+          return true;
+        });
+        var fTotal = filtered.reduce(function (s, e) { return s + Number(e.amount || 0); }, 0);
+        byId('expFilteredTotal').textContent = fmtRs(fTotal);
+
+        if (!filtered.length) {
+          listEl.innerHTML = '<p class="text-xs text-slate-400">کوئی خرچ موجود نہیں ہے۔</p>';
+          return;
+        }
+        listEl.innerHTML = filtered.map(function (e) {
+          var editBtn = isAdmin() ? '<button type="button" data-edit-exp="' + esc(e.id) + '" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold">ترمیم</button>' : '';
+          var notePart = e.notes ? ' · ' + esc(e.notes) : '';
+          return (
+            '<div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">' +
+              '<div class="min-w-0">' +
+                '<p class="font-extrabold text-slate-900 truncate">' + esc(e.title) + '</p>' +
+                '<p class="text-slate-500 num">' + esc(e.date) + ' · ' + esc(e.category) + notePart + '</p>' +
+              '</div>' +
+              '<div class="flex items-center gap-2 shrink-0">' +
+                '<span class="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 font-extrabold num">' + fmtRs(e.amount) + '</span>' +
+                editBtn +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      function renderBankDeposits() {
+        var listEl = byId('bankDepositsList');
+        if (!listEl) return;
+        var t = todayStr();
+        var all = Array.isArray(state.bankDeposits) ? state.bankDeposits : [];
+        var totalDep = all.reduce(function (s, d) { return s + Number(d.amount || 0); }, 0);
+        var todayDep = all.filter(function (d) { return d.date === t; }).reduce(function (s, d) { return s + Number(d.amount || 0); }, 0);
+
+        byId('cashPanelInHand').textContent = fmtRs(state.cash);
+        byId('cashPanelTotalDep').textContent = fmtRs(totalDep);
+        byId('cashPanelTodayDep').textContent = fmtRs(todayDep);
+
+        var q = (byId('depSearch').value || '').trim().toLowerCase();
+        var from = byId('depFromDate').value || '';
+        var to = byId('depToDate').value || '';
+        var filtered = all.filter(function (d) {
+          if (!inRange(d.date, from, to)) return false;
+          if (q) {
+            var hay = (String(d.bankName || '') + ' ' + String(d.reference || '') + ' ' + String(d.note || '')).toLowerCase();
+            if (hay.indexOf(q) === -1) return false;
+          }
+          return true;
+        });
+        var fTotal = filtered.reduce(function (s, d) { return s + Number(d.amount || 0); }, 0);
+        byId('depFilteredTotal').textContent = fmtRs(fTotal);
+
+        if (!filtered.length) {
+          listEl.innerHTML = '<p class="text-xs text-slate-400">کوئی بینک ڈپازٹ ریکارڈ موجود نہیں ہے۔</p>';
+          return;
+        }
+        listEl.innerHTML = filtered.map(function (d) {
+          var editBtn = isAdmin() ? '<button type="button" data-edit-dep="' + esc(d.id) + '" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold">ترمیم</button>' : '';
+          var refPart = d.reference ? ' · سلپ: ' + esc(d.reference) : '';
+          var notePart = d.note ? ' · ' + esc(d.note) : '';
+          return (
+            '<div class="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs">' +
+              '<div class="min-w-0">' +
+                '<p class="font-extrabold text-slate-900 truncate">' + esc(d.bankName || 'بینک ڈپازٹ') + '</p>' +
+                '<p class="text-slate-500 num">' + esc(d.date) + refPart + notePart + '</p>' +
+              '</div>' +
+              '<div class="flex items-center gap-2 shrink-0">' +
+                '<span class="px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-800 font-extrabold num">' + fmtRs(d.amount) + '</span>' +
+                editBtn +
+              '</div>' +
+            '</div>'
+          );
+        }).join('');
+      }
+
+      function getReportRange() {
+        return {
+          from: byId('repFromDate') ? (byId('repFromDate').value || '') : '',
+          to: byId('repToDate') ? (byId('repToDate').value || '') : ''
+        };
+      }
+
+      function renderReports() {
+        var sumBox = byId('repSummaryCards');
+        var outBox = byId('repOutputBody');
+        if (!sumBox || !outBox) return;
+        var rng = getReportRange();
+        var from = rng.from;
+        var to = rng.to;
+        var rangeLabel = (from || to) ? ((from || 'شروع') + ' تا ' + (to || 'آج')) : 'تمام تاریخیں';
+
+        if (reportType === 'daily') {
+          var list = state.orders.filter(function (o) { return inRange(o.date, from, to); });
+          var sales = list.reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+          var due = list.reduce(function (s, o) { return s + Number(o.balance || 0); }, 0);
+          var sqft = list.reduce(function (s, o) { return s + Number(o.totalSqft || 0); }, 0);
+          sumBox.innerHTML =
+            '<div class="rounded-xl bg-teal-50 p-3"><p class="text-[11px] font-bold">سیل (' + esc(rangeLabel) + ')</p><p class="font-extrabold num">' + fmtRs(sales) + '</p></div>' +
+            '<div class="rounded-xl bg-emerald-50 p-3"><p class="text-[11px] font-bold">وصول شدہ</p><p class="font-extrabold num">' + fmtRs(sales - due) + '</p></div>' +
+            '<div class="rounded-xl bg-amber-50 p-3"><p class="text-[11px] font-bold">بقایا</p><p class="font-extrabold num">' + fmtRs(due) + '</p></div>' +
+            '<div class="rounded-xl bg-indigo-50 p-3"><p class="text-[11px] font-bold">کل مقدار</p><p class="font-extrabold num">' + sqft.toFixed(2) + '</p></div>';
+          outBox.innerHTML = list.length
+            ? list.map(function (o) {
+                return '<div class="flex justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs"><span><strong>' + esc(o.id) + '</strong> · ' + esc(o.date) + ' · ' + esc(o.customer) + '</span><span class="num font-bold shrink-0">' + fmtRs(o.total) + ' (بقایا ' + fmtRs(o.balance) + ')</span></div>';
+              }).join('')
+            : '<p class="text-xs text-slate-400">اس دورانیے کی کوئی سیل نہیں ہے۔</p>';
+        } else if (reportType === 'customer') {
+          var sel = byId('repCustomerSel').value;
+          var mode = byId('repCustMode').value;
+          var rows = state.customers.filter(function (c) { return sel === 'ALL' || c.name === sel; }).map(function (c) {
+            var orders = state.orders.filter(function (o) { return String(o.customer || '').toLowerCase() === String(c.name || '').toLowerCase() && inRange(o.date, from, to); });
+            var total = orders.reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+            var dueC = Number(c.openingDue || 0) + orders.reduce(function (s, o) { return s + Number(o.balance || 0); }, 0);
+            return { c: c, total: total, due: dueC };
+          }).filter(function (r) { return mode !== 'due' || r.due > 0; });
+          var totDue = rows.reduce(function (s, r) { return s + r.due; }, 0);
+          sumBox.innerHTML = '<div class="rounded-xl bg-amber-50 p-3 col-span-2"><p class="text-[11px] font-bold">کل کسٹمر بقایا (' + esc(rangeLabel) + ')</p><p class="font-extrabold num">' + fmtRs(totDue) + '</p></div>';
+          outBox.innerHTML = rows.length
+            ? rows.map(function (r) {
+                return '<div class="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs"><div><strong>' + esc(r.c.name) + '</strong> <span class="num text-slate-500">بل: ' + fmtRs(r.total) + '</span></div><div class="flex items-center gap-2"><span class="num font-extrabold text-amber-800">' + fmtRs(r.due) + '</span><button type="button" data-wa-cust="' + esc(r.c.id) + '" class="px-2.5 py-1 rounded-lg bg-teal-700 text-white font-bold">WhatsApp</button></div></div>';
+              }).join('')
+            : '<p class="text-xs text-slate-400">کوئی ریکارڈ نہیں۔</p>';
+        } else if (reportType === 'vendor') {
+          var vSel = byId('repVendorSel').value;
+          var vRows = state.vendors.filter(function (v) { return vSel === 'ALL' || v.id === vSel; });
+          var vDue = vRows.reduce(function (s, v) { return s + Number(v.balance || 0); }, 0);
+          var pPurch = (state.purchases || []).filter(function (p) { return inRange(p.date, from, to) && (vSel === 'ALL' || p.vendorId === vSel); }).reduce(function (s, p) { return s + Number(p.amount || 0); }, 0);
+          sumBox.innerHTML =
+            '<div class="rounded-xl bg-indigo-50 p-3 col-span-2"><p class="text-[11px] font-bold">کل وینڈر بقایا</p><p class="font-extrabold num">' + fmtRs(vDue) + '</p></div>' +
+            '<div class="rounded-xl bg-teal-50 p-3 col-span-2"><p class="text-[11px] font-bold">خریداری (' + esc(rangeLabel) + ')</p><p class="font-extrabold num">' + fmtRs(pPurch) + '</p></div>';
+          outBox.innerHTML = vRows.map(function (v) {
+            return '<div class="flex justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs"><strong>' + esc(v.name) + '</strong><span class="num font-extrabold">' + fmtRs(v.balance || 0) + '</span></div>';
+          }).join('');
+        } else if (reportType === 'stock') {
+          var sMode = byId('repStockMode').value;
+          var sRows = state.materials.filter(function (m) { return sMode !== 'low' || Number(m.sqft) <= Number(m.lowAlert != null ? m.lowAlert : 100); });
+          var sVal = sRows.reduce(function (s, m) { return s + Number(m.sqft) * Number(m.rate); }, 0);
+          var sPurch = (state.purchases || []).filter(function (p) { return inRange(p.date, from, to); }).reduce(function (s, p) { return s + Number(p.amount || 0); }, 0);
+          sumBox.innerHTML =
+            '<div class="rounded-xl bg-teal-50 p-3 col-span-2"><p class="text-[11px] font-bold">موجودہ اسٹاک مالیت</p><p class="font-extrabold num">' + fmtRs(Math.round(sVal)) + '</p></div>' +
+            '<div class="rounded-xl bg-indigo-50 p-3 col-span-2"><p class="text-[11px] font-bold">اسٹاک خریداری (' + esc(rangeLabel) + ')</p><p class="font-extrabold num">' + fmtRs(sPurch) + '</p></div>';
+          outBox.innerHTML = sRows.map(function (m) {
+            return '<div class="flex justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs"><strong>' + esc(m.name) + '</strong><span class="num font-bold">' + Number(m.sqft).toFixed(1) + ' ' + esc(m.unit || 'sq.ft') + ' · ' + fmtRs(Math.round(Number(m.sqft) * Number(m.rate))) + '</span></div>';
+          }).join('');
+        } else if (reportType === 'expense') {
+          var cat = byId('repExpCatSel').value || 'ALL';
+          var eList = (state.expenses || []).filter(function (e) { return inRange(e.date, from, to) && (cat === 'ALL' || e.category === cat); });
+          var totalExp = eList.reduce(function (s, e) { return s + Number(e.amount || 0); }, 0);
+          sumBox.innerHTML =
+            '<div class="rounded-xl bg-rose-50 p-3 col-span-2"><p class="text-[11px] font-bold">کل خرچ (' + esc(rangeLabel) + ')</p><p class="font-extrabold num text-rose-800">' + fmtRs(totalExp) + '</p></div>' +
+            '<div class="rounded-xl bg-slate-100 p-3 col-span-2"><p class="text-[11px] font-bold">کل اندراجات</p><p class="font-extrabold num">' + eList.length + '</p></div>';
+          outBox.innerHTML = eList.length
+            ? eList.map(function (e) {
+                return '<div class="flex justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs"><div><strong>' + esc(e.title) + '</strong> <span class="text-slate-500 num">' + esc(e.date) + ' · ' + esc(e.category) + '</span></div><span class="num font-extrabold text-rose-700 shrink-0">' + fmtRs(e.amount) + '</span></div>';
+              }).join('')
+            : '<p class="text-xs text-slate-400">اس دورانیے کا کوئی خرچ نہیں ہے۔</p>';
+        } else if (reportType === 'cash') {
+          var dList = (state.bankDeposits || []).filter(function (d) { return inRange(d.date, from, to); });
+          var dTotal = dList.reduce(function (s, d) { return s + Number(d.amount || 0); }, 0);
+          var allDep = (state.bankDeposits || []).reduce(function (s, d) { return s + Number(d.amount || 0); }, 0);
+          sumBox.innerHTML =
+            '<div class="rounded-xl bg-emerald-50 p-3"><p class="text-[11px] font-bold">موجودہ کیش</p><p class="font-extrabold num text-emerald-800">' + fmtRs(state.cash) + '</p></div>' +
+            '<div class="rounded-xl bg-indigo-50 p-3"><p class="text-[11px] font-bold">منتخب ڈپازٹ (' + esc(rangeLabel) + ')</p><p class="font-extrabold num text-indigo-800">' + fmtRs(dTotal) + '</p></div>' +
+            '<div class="rounded-xl bg-teal-50 p-3"><p class="text-[11px] font-bold">کل بینک ڈپازٹس</p><p class="font-extrabold num text-teal-800">' + fmtRs(allDep) + '</p></div>' +
+            '<div class="rounded-xl bg-slate-100 p-3"><p class="text-[11px] font-bold">کل اندراجات</p><p class="font-extrabold num">' + dList.length + '</p></div>';
+          outBox.innerHTML = dList.length
+            ? dList.map(function (d) {
+                var rPart = d.reference ? ' · سلپ: ' + esc(d.reference) : '';
+                return '<div class="flex justify-between gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs"><div><strong>' + esc(d.bankName || 'بینک') + '</strong> <span class="text-slate-500 num">' + esc(d.date) + rPart + '</span></div><span class="num font-extrabold text-indigo-700 shrink-0">' + fmtRs(d.amount) + '</span></div>';
+              }).join('')
+            : '<p class="text-xs text-slate-400">اس دورانیے کا کوئی بینک ڈپازٹ نہیں ہے۔</p>';
+        } else {
+          var pSales = state.orders.filter(function (o) { return inRange(o.date, from, to); }).reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+          var pCost = (state.purchases || []).filter(function (p) { return inRange(p.date, from, to); }).reduce(function (s, p) { return s + Number(p.amount || 0); }, 0);
+          var pExpList = (state.expenses || []).filter(function (e) { return inRange(e.date, from, to); });
+          var pExp = pExpList.reduce(function (s, e) { return s + Number(e.amount || 0); }, 0);
+          var gross = pSales - pCost;
+          var net = gross - pExp;
+          var byCat = {};
+          pExpList.forEach(function (e) { byCat[e.category] = (byCat[e.category] || 0) + Number(e.amount || 0); });
+          var catRows = Object.keys(byCat).map(function (k) {
+            return '<div class="flex justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs"><span>' + esc(k) + '</span><span class="num font-bold text-rose-700">' + fmtRs(byCat[k]) + '</span></div>';
+          }).join('');
+          sumBox.innerHTML =
+            '<div class="rounded-xl bg-teal-50 p-3"><p class="text-[11px] font-bold">کل سیل</p><p class="font-extrabold num text-teal-800">' + fmtRs(pSales) + '</p></div>' +
+            '<div class="rounded-xl bg-indigo-50 p-3"><p class="text-[11px] font-bold">خریداری / لاگت</p><p class="font-extrabold num text-indigo-800">' + fmtRs(pCost) + '</p></div>' +
+            '<div class="rounded-xl bg-rose-50 p-3"><p class="text-[11px] font-bold">کل خرچ</p><p class="font-extrabold num text-rose-800">' + fmtRs(pExp) + '</p></div>' +
+            '<div class="rounded-xl p-3 ' + (net >= 0 ? 'bg-emerald-50 border border-emerald-200' : 'bg-rose-100 border border-rose-300') + '"><p class="text-[11px] font-bold">' + (net >= 0 ? 'خالص منافع' : 'خالص نقصان') + '</p><p class="font-extrabold num ' + (net >= 0 ? 'text-emerald-800' : 'text-rose-900') + '">' + (net < 0 ? '- ' : '') + fmtRs(Math.abs(net)) + '</p></div>';
+          outBox.innerHTML =
+            '<div class="space-y-2 text-xs">' +
+              '<h4 class="font-extrabold text-slate-900">مجموعی خلاصہ (' + esc(rangeLabel) + ')</h4>' +
+              '<div class="flex justify-between rounded-xl bg-slate-50 px-3 py-2"><span>مجموعی منافع (سیل − خریداری)</span><strong class="num">' + fmtRs(gross) + '</strong></div>' +
+              '<h4 class="font-extrabold text-slate-900 pt-2">اخراجات بلحاظ قسم</h4>' +
+              (catRows || '<p class="text-slate-400">اس دورانیے میں کوئی خرچ درج نہیں۔</p>') +
+            '</div>';
+        }
+      }
+
+      function renderAll() {
+        try {
+          var shopName = state.settings.shopName || 'فلیکس پرنٹنگ شاپ';
+          var bankName = state.settings.bankName || 'Meezan Bank';
+          byId('shopNameHeader').textContent = shopName;
+          byId('loginShopTitle').textContent = shopName;
+          byId('invShopName').textContent = shopName;
+
+          var t = todayStr();
+          var mFrom = monthStartStr();
+          var todaySales = state.orders.filter(function (o) { return o.date === t; }).reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+          var custDue = state.customers.reduce(function (s, c) { return s + Number(c.openingDue || 0); }, 0) + state.orders.reduce(function (s, o) { return s + Number(o.balance || 0); }, 0);
+          var vendDue = state.vendors.reduce(function (s, v) { return s + Number(v.balance || 0); }, 0);
+          var lowStockCount = state.materials.filter(function (m) {
+            return Number(m.sqft) <= Number(m.lowAlert != null ? m.lowAlert : 100);
+          }).length;
+          var todayExp = (state.expenses || []).filter(function (e) { return e.date === t; }).reduce(function (s, e) { return s + Number(e.amount || 0); }, 0);
+          var mSales = state.orders.filter(function (o) { return inRange(o.date, mFrom, t); }).reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+          var mPurch = (state.purchases || []).filter(function (p) { return inRange(p.date, mFrom, t); }).reduce(function (s, p) { return s + Number(p.amount || 0); }, 0);
+          var mExp = (state.expenses || []).filter(function (e) { return inRange(e.date, mFrom, t); }).reduce(function (s, e) { return s + Number(e.amount || 0); }, 0);
+          var mNet = mSales - mPurch - mExp;
+          var totalDeposits = (state.bankDeposits || []).reduce(function (s, d) { return s + Number(d.amount || 0); }, 0);
+          var todayDepDash = (state.bankDeposits || []).filter(function (d) { return d.date === t; }).reduce(function (s, d) { return s + Number(d.amount || 0); }, 0);
+
+          byId('kpiTodaySales').textContent = fmtRs(todaySales);
+          byId('kpiReceivables').textContent = fmtRs(custDue);
+          byId('kpiVendorDues').textContent = fmtRs(vendDue);
+          byId('kpiLowStock').textContent = String(lowStockCount);
+          byId('kpiTodayExpense').textContent = fmtRs(todayExp);
+
+          var pnlEl = byId('kpiNetPnl');
+          var pnlCard = byId('kpiPnlCard');
+          pnlEl.textContent = (mNet < 0 ? '- ' : '') + fmtRs(Math.abs(Math.round(mNet)));
+          pnlEl.className = 'text-base sm:text-lg font-extrabold num mt-1 ' + (mNet >= 0 ? 'text-emerald-700' : 'text-rose-700');
+          pnlCard.className = 'card p-3.5 border-r-4 min-w-0 ' + (mNet >= 0 ? 'border-r-emerald-600' : 'border-r-rose-600');
+
+          byId('dashCash').textContent = fmtRs(state.cash);
+          byId('dashBank').textContent = fmtRs(totalDeposits);
+          byId('dashTodayDeposit').textContent = fmtRs(todayDepDash);
+          byId('dashMonthSales').textContent = fmtRs(mSales);
+          byId('dashMonthPurch').textContent = fmtRs(mPurch);
+          byId('dashMonthExp').textContent = fmtRs(mExp);
+
+          var recent = state.orders.slice(0, 5);
+          byId('dashRecentOrders').innerHTML = recent.length
+            ? recent.map(function (o) {
+                return '<div class="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"><div><strong>' + esc(o.id) + '</strong> · ' + esc(o.customer) + ' <span class="num text-slate-500">' + esc(o.date) + '</span></div><button type="button" data-open-inv="' + esc(o.id) + '" class="num font-extrabold text-teal-700">' + fmtRs(o.total) + '</button></div>';
+              }).join('')
+            : '<p class="text-xs text-slate-400">ابھی کوئی بل موجود نہیں ہے۔</p>';
+
+          var prevMat = byId('billMaterial').value;
+          var matOpts = state.materials.map(function (m) {
+            return '<option value="' + esc(m.id) + '">' + esc(m.name) + ' (' + Number(m.sqft).toFixed(1) + ' ' + esc(m.unit || 'sq.ft') + ')</option>';
+          }).join('');
+          byId('billMaterial').innerHTML = matOpts;
+          byId('stockMaterialSel').innerHTML = matOpts;
+          if (prevMat && state.materials.some(function (m) { return m.id === prevMat; })) byId('billMaterial').value = prevMat;
+          applyCustomerRateIfAvailable();
+
+          var vendOpts = '<option value="">وینڈر / لیجر منتخب کریں</option>' + state.vendors.map(function (v) {
+            return '<option value="' + esc(v.id) + '">' + esc(v.name) + '</option>';
+          }).join('');
+          byId('stockVendorSel').innerHTML = vendOpts;
+          byId('newMatVendorSel').innerHTML = vendOpts;
+          byId('repVendorSel').innerHTML = '<option value="ALL">تمام وینڈرز</option>' + state.vendors.map(function (v) {
+            return '<option value="' + esc(v.id) + '">' + esc(v.name) + '</option>';
+          }).join('');
+
+          byId('customerDatalist').innerHTML = state.customers.map(function (c) {
+            return '<option value="' + esc(c.name) + '"></option>';
+          }).join('');
+          byId('repCustomerSel').innerHTML = '<option value="ALL">تمام کسٹمرز</option>' + state.customers.map(function (c) {
+            return '<option value="' + esc(c.name) + '">' + esc(c.name) + '</option>';
+          }).join('');
+
+          byId('stockMaterialsList').innerHTML = state.materials.map(function (m) {
+            var v = state.vendors.find(function (x) { return x.id === m.vendorId; });
+            var isLow = Number(m.sqft) <= Number(m.lowAlert != null ? m.lowAlert : 100);
+            var editBtn = isAdmin() ? '<button type="button" data-edit-mat="' + esc(m.id) + '" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold">ترمیم</button>' : '';
+            return (
+              '<div class="flex items-center justify-between gap-2 rounded-xl border ' + (isLow ? 'border-orange-300 bg-orange-50' : 'border-slate-200 bg-slate-50') + ' px-3.5 py-2.5 text-xs">' +
+                '<div>' +
+                  '<p class="font-extrabold text-slate-900">' + esc(m.name) + (isLow ? ' <span class="text-orange-700">(کم اسٹاک)</span>' : '') + '</p>' +
+                  '<p class="text-slate-500 num">ریٹ: ' + fmtRs(m.rate) + ' / ' + esc(m.unit || 'sq.ft') + (v ? ' · ' + esc(v.name) : '') + '</p>' +
+                '</div>' +
+                '<div class="flex items-center gap-2">' +
+                  '<span class="px-2.5 py-1 rounded-full ' + (isLow ? 'bg-orange-200 text-orange-900' : 'bg-teal-100 text-teal-900') + ' font-extrabold num">' + Number(m.sqft).toFixed(1) + ' ' + esc(m.unit || 'sq.ft') + '</span>' +
+                  editBtn +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+
+          var q = (byId('khataSearch').value || '').trim().toLowerCase();
+          var custRows = state.customers.filter(function (c) {
+            return !q || String(c.name || '').toLowerCase().indexOf(q) !== -1 || String(c.phone || '').indexOf(q) !== -1;
+          });
+          byId('customerLedgerList').innerHTML = custRows.map(function (c) {
+            var orders = state.orders.filter(function (o) { return String(o.customer || '').toLowerCase() === String(c.name || '').toLowerCase(); });
+            var oTotal = orders.reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+            var oDue = orders.reduce(function (s, o) { return s + Number(o.balance || 0); }, 0);
+            var tDue = Number(c.openingDue || 0) + oDue;
+            var collectBtn = tDue > 0 ? '<button type="button" data-collect-cust="' + esc(c.id) + '" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold">وصولی</button>' : '';
+            return (
+              '<div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-2">' +
+                '<div class="flex items-center justify-between gap-2 flex-wrap">' +
+                  '<div><strong class="text-sm text-slate-900">' + esc(c.name) + '</strong> <span class="num text-slate-500">' + esc(c.phone || '') + '</span></div>' +
+                  '<span class="px-2.5 py-0.5 rounded-full font-extrabold ' + (tDue > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800') + '">بقایا: ' + fmtRs(tDue) + '</span>' +
+                '</div>' +
+                '<p class="text-slate-500 num">اوپننگ: ' + fmtRs(c.openingDue || 0) + ' · بلز: ' + fmtRs(oTotal) + '</p>' +
+                '<div class="flex items-center gap-2 flex-wrap">' +
+                  collectBtn +
+                  '<button type="button" data-edit-cust="' + esc(c.id) + '" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-800 font-bold">اوپننگ ترمیم</button>' +
+                  '<button type="button" data-wa-cust="' + esc(c.id) + '" class="px-3 py-1.5 rounded-lg bg-teal-700 text-white font-bold">WhatsApp لیجر</button>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+
+          byId('vendorLedgerList').innerHTML = state.vendors.map(function (v) {
+            var payBtn = (Number(v.balance || 0) > 0 && isAdmin()) ? '<button type="button" data-pay-vend="' + esc(v.id) + '" class="px-3 py-1.5 rounded-lg bg-indigo-700 text-white font-bold">ادائیگی</button>' : '';
+            var waBtn = '<button type="button" data-wa-vend="' + esc(v.id) + '" class="px-3 py-1.5 rounded-lg bg-teal-700 text-white font-bold">WhatsApp</button>';
+            return (
+              '<div class="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs flex items-center justify-between gap-2 flex-wrap">' +
+                '<div>' +
+                  '<strong class="text-sm text-slate-900">' + esc(v.name) + '</strong>' +
+                  '<p class="text-slate-500 num">' + esc(v.phone || '') + ' · بقایا: <strong>' + fmtRs(v.balance || 0) + '</strong></p>' +
+                '</div>' +
+                '<div class="flex items-center gap-2">' + payBtn + waBtn + '</div>' +
+              '</div>'
+            );
+          }).join('');
+
+          byId('cfgShopName').value = shopName;
+          byId('cfgBankName').value = bankName;
+          byId('cfgBankAcc').value = state.settings.bankAccount || '';
+
+          renderExpenses();
+          renderBankDeposits();
+          renderReports();
+          recalcBilling(false);
+        } catch (e) {
+          showGlobalError(e.message);
+        }
+      }
+
+      function switchTab(tab) {
+        document.querySelectorAll('.app-panel').forEach(function (p) { p.classList.add('hidden'); });
+        var target = byId('panel-' + tab);
+        if (target) target.classList.remove('hidden');
+        document.querySelectorAll('.nav-tile').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tab); });
+        document.querySelectorAll('.sidebar-tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tab); });
+        renderAll();
+        if (tab === 'billing') {
+          setTimeout(function () {
+            var custInput = byId('billCustomer');
+            if (custInput) custInput.focus();
+          }, 60);
+        }
+      }
+
+      function syncAuthUI() {
+        var setupGate = byId('setupGate');
+        var loginGate = byId('loginGate');
+        var appShell = byId('appShell');
+
+        if (!state.auth.configured) {
+          setupGate.classList.remove('hidden');
+          loginGate.classList.add('hidden');
+          appShell.classList.add('hidden');
+          return;
+        }
+        setupGate.classList.add('hidden');
+        if (!sessionRole) {
+          loginGate.classList.remove('hidden');
+          appShell.classList.add('hidden');
+          byId('loginShopTitle').textContent = state.settings.shopName || 'فلیکس پرنٹنگ شاپ POS';
+          return;
+        }
+        loginGate.classList.add('hidden');
+        appShell.classList.remove('hidden');
+        byId('roleBadge').textContent = isAdmin() ? 'ایڈمن' : 'مینیجر';
+        byId('adminPinSection').classList.toggle('hidden', !isAdmin());
+        byId('adminBackupSection').classList.toggle('hidden', !isAdmin());
+        if (!byId('billDate').value) byId('billDate').value = todayStr();
+        if (!byId('expDate').value) byId('expDate').value = todayStr();
+        if (!byId('depDate').value) byId('depDate').value = todayStr();
+        if (!byId('repFromDate').value) byId('repFromDate').value = monthStartStr();
+        if (!byId('repToDate').value) byId('repToDate').value = todayStr();
+        renderAll();
+      }
+
+      function setBackupStatus(msg, isError) {
+        var el = byId('backupStatusMsg');
+        if (!el) return;
+        el.textContent = String(msg || '');
+        el.className = 'text-xs font-bold rounded-xl px-3 py-2 min-h-[2.25rem] border ' +
+          (isError ? 'text-rose-800 bg-rose-50 border-rose-200' : 'text-emerald-800 bg-emerald-50 border-emerald-200');
+      }
+
+      function downloadFile(content, filename, mimeType) {
+        var mime = mimeType || 'application/json;charset=utf-8';
+        var blobUrl = null;
+        try {
+          var blob = new Blob([content], { type: mime });
+          blobUrl = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = blobUrl;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { try { URL.revokeObjectURL(blobUrl); } catch (e) {} }, 1500);
+          return true;
+        } catch (e) {
+          if (blobUrl) { try { URL.revokeObjectURL(blobUrl); } catch (err) {} }
+          try {
+            var a2 = document.createElement('a');
+            a2.href = 'data:' + mime + ',' + encodeURIComponent(content);
+            a2.download = filename;
+            document.body.appendChild(a2);
+            a2.click();
+            a2.remove();
+            return true;
+          } catch (err2) {
+            return false;
+          }
+        }
+      }
+
+      function addDraftSale(keepNext) {
+        var mat = state.materials.find(function (m) { return m.id === byId('billMaterial').value; }) || state.materials[0];
+        var area = Math.max(0, parseFloat(byId('billArea').value) || 0);
+        var rate = Math.max(0, parseFloat(byId('billRate').value) || 0);
+        var subtotal = Math.round(area * rate);
+        var formula = byId('billFormula').value.trim();
+        var desc = byId('billDesc').value.trim();
+        if (!mat || area <= 0) { toast('درست رقبہ / مقدار درج کریں'); return; }
+        if (Number(mat.sqft) < area) { toast('اسٹاک میں اتنی مقدار موجود نہیں'); return; }
+        draftItems.push({ matId: mat.id, unit: mat.unit || 'sq.ft', label: desc || mat.name, formula: formula, area: area, rate: rate, subtotal: subtotal });
+        byId('billFormula').value = '';
+        byId('billDesc').value = '';
+        byId('billArea').value = '';
+        recalcBilling(false);
+        toast(keepNext ? ('سیل #' + draftItems.length + ' محفوظ، اگلی سیل تیار') : 'بل میں شامل ہو گیا');
+      }
+
+      function openInvoice(orderId) {
+        var o = state.orders.find(function (x) { return x.id === orderId; });
+        if (!o) return;
+        activeInvoiceId = o.id;
+        byId('invMeta').textContent = o.id + ' · ' + o.date;
+        var itemsHtml = (o.items || []).map(function (it) {
+          return '<div class="flex justify-between border-b border-slate-100 pb-1 text-xs"><span>' + esc(it.label) + ' (' + Number(it.area).toFixed(2) + ' ' + esc(it.unit || 'sq.ft') + ')</span><span class="num font-bold">' + fmtRs(it.subtotal) + '</span></div>';
+        }).join('');
+        var noteHtml = o.note ? '<p><strong>نوٹ:</strong> ' + esc(o.note) + '</p>' : '';
+        byId('invBody').innerHTML =
+          '<div class="rounded-xl bg-slate-50 p-3 text-xs space-y-1">' +
+            '<p><strong>گاہک:</strong> ' + esc(o.customer) + '</p>' +
+            '<p><strong>فون:</strong> <span class="num">' + esc(o.phone || '—') + '</span></p>' +
+            noteHtml +
+          '</div>' +
+          itemsHtml +
+          '<div class="space-y-1 text-xs pt-1">' +
+            '<div class="flex justify-between font-bold"><span>کل بل:</span><span class="num">' + fmtRs(o.total) + '</span></div>' +
+            '<div class="flex justify-between text-emerald-700"><span>وصول شدہ:</span><span class="num">' + fmtRs(o.paidTotal) + '</span></div>' +
+            '<div class="flex justify-between text-amber-700 font-extrabold"><span>بقایا:</span><span class="num">' + fmtRs(o.balance) + '</span></div>' +
+          '</div>';
+        byId('invoiceModal').classList.remove('hidden');
+      }
+
+      function sendCustomerWhatsApp(custId) {
+        var c = state.customers.find(function (x) { return x.id === custId; });
+        if (!c) return;
+        var orders = state.orders.filter(function (o) { return String(o.customer || '').toLowerCase() === String(c.name || '').toLowerCase(); });
+        var total = orders.reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+        var due = Number(c.openingDue || 0) + orders.reduce(function (s, o) { return s + Number(o.balance || 0); }, 0);
+        var paid = Math.max(0, total + Number(c.openingDue || 0) - due);
+        var text = state.settings.shopName + ' — لیجر برائے ' + c.name + '\nاوپننگ بقایا: Rs. ' + (c.openingDue || 0) + '\nکل بل: Rs. ' + total + '\nوصول شدہ: Rs. ' + paid + '\nموجودہ بقایا: Rs. ' + due;
+        var d = String(c.phone || '').replace(/[^0-9]/g, '');
+        if (d.indexOf('0') === 0) d = '92' + d.slice(1);
+        var url = d ? ('https://wa.me/' + d + '?text=' + encodeURIComponent(text)) : ('https://wa.me/?text=' + encodeURIComponent(text));
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+
+      function sendVendorWhatsApp(vendId) {
+        var v = state.vendors.find(function (x) { return x.id === vendId; });
+        if (!v) return;
+        var text = state.settings.shopName + ' — وینڈر لیجر: ' + v.name + '\nموجودہ واجب الادا بقایا: Rs. ' + (v.balance || 0);
+        var d = String(v.phone || '').replace(/[^0-9]/g, '');
+        if (d.indexOf('0') === 0) d = '92' + d.slice(1);
+        var url = d ? ('https://wa.me/' + d + '?text=' + encodeURIComponent(text)) : ('https://wa.me/?text=' + encodeURIComponent(text));
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+
+      // Bind all events safely inside try/catch
+      try {
+        byId('closeGlobalErr').addEventListener('click', function () { byId('globalErr').classList.add('hidden'); });
+
+        byId('btnCompleteSetup').addEventListener('click', function () {
+          var shop = byId('setupShopName').value.trim() || 'فلیکس پرنٹنگ شاپ';
+          var a1 = byId('setupAdminPin').value.trim();
+          var a2 = byId('setupAdminPinConfirm').value.trim();
+          var m1 = byId('setupManagerPin').value.trim();
+          var m2 = byId('setupManagerPinConfirm').value.trim();
+          var err = byId('setupErr');
+          if (a1.length < 4 || a1 !== a2) { err.textContent = 'ایڈمن PIN کم از کم 4 ہندسوں کا اور مطابق ہونا چاہیے'; err.classList.remove('hidden'); return; }
+          if (m1.length < 4 || m1 !== m2) { err.textContent = 'مینیجر PIN کم از کم 4 ہندسوں کا اور مطابق ہونا چاہیے'; err.classList.remove('hidden'); return; }
+          err.classList.add('hidden');
+          var adminSalt = randomSalt();
+          var managerSalt = randomSalt();
+          state.settings.shopName = shop;
+          state.auth = {
+            configured: true,
+            adminSalt: adminSalt,
+            adminHash: hashPin(a1, adminSalt),
+            managerSalt: managerSalt,
+            managerHash: hashPin(m1, managerSalt)
+          };
+          saveState();
+          sessionRole = 'admin';
+          try { sessionStorage.setItem(ROLE_KEY, sessionRole); } catch (e) {}
+          syncAuthUI();
+          toast('محفوظ PIN سیٹ ہو گئے');
+        });
+
+        byId('btnDoLogin').addEventListener('click', function () {
+          var role = byId('loginRole').value;
+          var pin = byId('loginPin').value.trim();
+          var err = byId('loginErr');
+          if (!pin) { err.textContent = 'PIN درج کریں'; err.classList.remove('hidden'); return; }
+          var salt = role === 'admin' ? state.auth.adminSalt : state.auth.managerSalt;
+          var expected = role === 'admin' ? state.auth.adminHash : state.auth.managerHash;
+          if (hashPin(pin, salt) !== expected) {
+            err.textContent = 'غلط PIN';
+            err.classList.remove('hidden');
+            return;
+          }
+          err.classList.add('hidden');
+          sessionRole = role;
+          try { sessionStorage.setItem(ROLE_KEY, sessionRole); } catch (e) {}
+          byId('loginPin').value = '';
+          syncAuthUI();
+          toast((role === 'admin' ? 'ایڈمن' : 'مینیجر') + ' لاگ ان فعال');
+        });
+
+        byId('btnLogout').addEventListener('click', function () {
+          sessionRole = null;
+          try { sessionStorage.removeItem(ROLE_KEY); } catch (e) {}
+          syncAuthUI();
+        });
+
+        document.addEventListener('click', function (e) {
+          var tabBtn = e.target.closest('[data-tab]');
+          if (tabBtn) { switchTab(tabBtn.dataset.tab); return; }
+
+          var invBtn = e.target.closest('[data-open-inv]');
+          if (invBtn) { openInvoice(invBtn.dataset.openInv); return; }
+
+          var rm = e.target.closest('[data-rm-draft]');
+          if (rm) { draftItems.splice(Number(rm.dataset.rmDraft), 1); recalcBilling(false); return; }
+
+          var wa = e.target.closest('[data-wa-cust]');
+          if (wa) { sendCustomerWhatsApp(wa.dataset.waCust); return; }
+
+          var wav = e.target.closest('[data-wa-vend]');
+          if (wav) { sendVendorWhatsApp(wav.dataset.waVend); return; }
+
+          var ec = e.target.closest('[data-edit-cust]');
+          if (ec) {
+            var c = state.customers.find(function (x) { return x.id === ec.dataset.editCust; });
+            if (!c) return;
+            byId('custEditId').value = c.id;
+            byId('customerModalTitle').textContent = 'اوپننگ بقایا ترمیم';
+            byId('custName').value = c.name;
+            byId('custPhone').value = c.phone || '';
+            byId('custOpening').value = c.openingDue || 0;
+            byId('custNote').value = c.note || '';
+            byId('customerModal').classList.remove('hidden');
+            return;
+          }
+
+          var em = e.target.closest('[data-edit-mat]');
+          if (em && isAdmin()) {
+            var m = state.materials.find(function (x) { return x.id === em.dataset.editMat; });
+            if (!m) return;
+            byId('editMatId').value = m.id;
+            byId('editMatName').value = m.name;
+            byId('editMatRate').value = m.rate;
+            byId('editMatSqft').value = m.sqft;
+            byId('editMatLow').value = m.lowAlert != null ? m.lowAlert : 100;
+            byId('editMatModal').classList.remove('hidden');
+            return;
+          }
+
+          var cc = e.target.closest('[data-collect-cust]');
+          if (cc) {
+            var ccObj = state.customers.find(function (x) { return x.id === cc.dataset.collectCust; });
+            if (!ccObj) return;
+            var due = getCustomerDue(ccObj.name);
+            pendingAction = { type: 'CUST_DUE', id: ccObj.id, max: due };
+            byId('actionTitle').textContent = 'وصولی: ' + ccObj.name;
+            byId('actionSubtitle').textContent = 'کل بقایا: ' + fmtRs(due);
+            byId('actionAmount').value = due;
+            byId('actionModal').classList.remove('hidden');
+            return;
+          }
+
+          var pv = e.target.closest('[data-pay-vend]');
+          if (pv && isAdmin()) {
+            var v = state.vendors.find(function (x) { return x.id === pv.dataset.payVend; });
+            if (!v) return;
+            pendingAction = { type: 'VEND_PAY', id: v.id, max: Number(v.balance || 0) };
+            byId('actionTitle').textContent = 'وینڈر ادائیگی: ' + v.name;
+            byId('actionSubtitle').textContent = 'واجب الادا: ' + fmtRs(v.balance || 0);
+            byId('actionAmount').value = Number(v.balance || 0);
+            byId('actionModal').classList.remove('hidden');
+            return;
+          }
+
+          var ee = e.target.closest('[data-edit-exp]');
+          if (ee && isAdmin()) {
+            var ex = (state.expenses || []).find(function (x) { return x.id === ee.dataset.editExp; });
+            if (!ex) return;
+            byId('editExpId').value = ex.id;
+            byId('editExpDate').value = ex.date || todayStr();
+            byId('editExpCategory').value = ex.category || 'متفرق';
+            byId('editExpTitle').value = ex.title || '';
+            byId('editExpAmount').value = ex.amount || 0;
+            byId('editExpNotes').value = ex.notes || '';
+            byId('editExpModal').classList.remove('hidden');
+            return;
+          }
+
+          var ed = e.target.closest('[data-edit-dep]');
+          if (ed && isAdmin()) {
+            var dep = (state.bankDeposits || []).find(function (x) { return x.id === ed.dataset.editDep; });
+            if (!dep) return;
+            byId('editDepId').value = dep.id;
+            byId('editDepDate').value = dep.date || todayStr();
+            byId('editDepAmount').value = dep.amount || 0;
+            byId('editDepBankName').value = dep.bankName || '';
+            byId('editDepReference').value = dep.reference || '';
+            byId('editDepNote').value = dep.note || '';
+            byId('editDepModal').classList.remove('hidden');
+          }
+        });
+
+        // Billing Events
+        byId('walkInToggle').addEventListener('change', function (e) {
+          if (e.target.checked) {
+            byId('billCustomer').value = 'واک ان کسٹمر';
+            byId('billPhone').value = '';
+            byId('billCustomerDueHint').classList.add('hidden');
+          }
+          applyCustomerRateIfAvailable();
+          recalcBilling(false);
+        });
+        byId('billCustomer').addEventListener('input', function () {
+          var due = getCustomerDue(byId('billCustomer').value);
+          var hint = byId('billCustomerDueHint');
+          if (due > 0) { hint.textContent = 'سابقہ بقایا: ' + fmtRs(due); hint.classList.remove('hidden'); }
+          else hint.classList.add('hidden');
+          applyCustomerRateIfAvailable();
+          recalcBilling(false);
+        });
+        byId('btnBillToday').addEventListener('click', function () { byId('billDate').value = todayStr(); toast('آج کی تاریخ سیٹ'); });
+        byId('billMaterial').addEventListener('change', function () { delete byId('billRate').dataset.manual; applyCustomerRateIfAvailable(); recalcBilling(false); });
+        byId('billRate').addEventListener('input', function () { byId('billRate').dataset.manual = '1'; recalcBilling(false); });
+        byId('billArea').addEventListener('input', function () { recalcBilling(false); });
+        byId('billFormula').addEventListener('input', function () { recalcBilling(true); });
+        byId('btnSaveNextSale').addEventListener('click', function () { addDraftSale(true); });
+        byId('btnAddToBill').addEventListener('click', function () { addDraftSale(false); });
+
+        document.querySelectorAll('.paymode-btn').forEach(function (b) {
+          b.addEventListener('click', function () {
+            payMode = b.dataset.paymode;
+            document.querySelectorAll('.paymode-btn').forEach(function (x) {
+              x.className = 'paymode-btn btn-touch text-xs ' + (x.dataset.paymode === payMode ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-800');
+            });
+            byId('payBoxCash').classList.toggle('hidden', payMode !== 'CASH');
+            byId('payBoxBank').classList.toggle('hidden', payMode !== 'BANK');
+            byId('payBoxSplit').classList.toggle('hidden', payMode !== 'SPLIT');
+            recalcBilling(false);
+          });
+        });
+        ['advCash', 'advBank', 'splitCash', 'splitBank'].forEach(function (id) {
+          byId(id).addEventListener('input', function () { recalcBilling(false); });
+        });
+
+        byId('btnSaveOrder').addEventListener('click', function () {
+          var customer = byId('billCustomer').value.trim() || (byId('walkInToggle').checked ? 'واک ان کسٹمر' : '');
+          if (!customer) { toast('گاہک کا نام درج کریں'); return; }
+          if (!draftItems.length) { toast('کم از کم ایک سیل شامل کریں'); return; }
+          for (var i = 0; i < draftItems.length; i++) {
+            var it = draftItems[i];
+            var matCheck = state.materials.find(function (m) { return m.id === it.matId; });
+            if (!matCheck || Number(matCheck.sqft) < Number(it.area)) { toast('اسٹاک ناکافی: ' + it.label); return; }
+          }
+          draftItems.forEach(function (it) {
+            var mat = state.materials.find(function (m) { return m.id === it.matId; });
+            mat.sqft = Math.round((Number(mat.sqft) - Number(it.area)) * 100) / 100;
+          });
+          var totalSqft = draftItems.reduce(function (s, i) { return s + Number(i.area); }, 0);
+          var total = draftItems.reduce(function (s, i) { return s + Number(i.subtotal); }, 0);
+          var adv = getAdvance();
+          var paid = adv.cash + adv.bank;
+          var balance = Math.max(0, total - paid);
+          var phone = byId('billPhone').value.trim();
+          var date = byId('billDate').value || todayStr();
+
+          if (!isWalkInCustomer(customer)) {
+            if (!state.customers.some(function (c) { return String(c.name || '').toLowerCase() === customer.toLowerCase(); })) {
+              state.customers.push({ id: 'c' + Date.now(), name: customer, phone: phone, openingDue: 0, note: '' });
+            }
+            var cKey = customer.toLowerCase();
+            state.customerRates[cKey] = state.customerRates[cKey] || {};
+            draftItems.forEach(function (it) {
+              if (it.matId && Number(it.rate) > 0) state.customerRates[cKey][it.matId] = Number(it.rate);
+            });
+          }
+
+          var order = {
+            id: 'INV-' + (1001 + state.orders.length),
+            date: date,
+            customer: customer,
+            phone: phone,
+            note: byId('billNote').value.trim(),
+            items: draftItems.slice(),
+            totalSqft: totalSqft,
+            total: total,
+            paidTotal: paid,
+            balance: balance
+          };
+          state.orders.unshift(order);
+          state.cash += adv.cash;
+          state.bank += adv.bank;
+          if (paid > 0) state.ledger.unshift({ id: 'l' + Date.now(), date: date, label: 'بل ' + order.id + ' — ' + customer, cashDelta: adv.cash, bankDelta: adv.bank });
+          saveState();
+          draftItems = [];
+          byId('billCustomer').value = '';
+          byId('billPhone').value = '';
+          byId('billNote').value = '';
+          byId('walkInToggle').checked = false;
+          byId('advCash').value = '0';
+          byId('advBank').value = '0';
+          byId('splitCash').value = '0';
+          byId('splitBank').value = '0';
+          renderAll();
+          openInvoice(order.id);
+          toast('بل محفوظ ہو گیا');
+        });
+
+        // Stock & Materials
+        function updateStockCostCalc() {
+          var qty = Math.max(0, parseFloat(byId('stockAddQty').value) || 0);
+          var rolls = Math.max(0, parseFloat(byId('stockRollCnt').value) || 0);
+          var rate = Math.max(0, parseFloat(byId('stockUnitRate').value) || 0);
+          var mode = byId('stockRateMode').value || 'sqft';
+          var previewEl = byId('stockCostPreviewText');
+          var subEl = byId('stockCostSubText');
+          var costInput = byId('stockCost');
+
+          if (rate <= 0) {
+            previewEl.textContent = 'لاگت کا حساب: مقدار اور ریٹ درج کریں';
+            subEl.textContent = '';
+            return;
+          }
+
+          var totalCost = 0;
+          if (mode === 'roll') {
+            if (rolls > 0) {
+              totalCost = Math.round(rolls * rate * 100) / 100;
+              costInput.value = totalCost;
+              previewEl.textContent = 'کل لاگت (' + rolls + ' رول × ' + fmtRs(rate) + '): ' + fmtRs(Math.round(totalCost));
+              if (qty > 0) {
+                var perSqft = Math.round((totalCost / qty) * 100) / 100;
+                subEl.textContent = 'فی sq.ft لاگت: ' + fmtRs(perSqft);
+              } else {
+                subEl.textContent = '';
+              }
+            } else {
+              previewEl.textContent = 'فی رول قیمت منتخب ہے — رول تعداد درج کریں';
+              subEl.textContent = '';
+            }
+          } else {
+            if (qty > 0) {
+              totalCost = Math.round(qty * rate * 100) / 100;
+              costInput.value = totalCost;
+              previewEl.textContent = 'کل لاگت (' + qty + ' × ' + fmtRs(rate) + '): ' + fmtRs(Math.round(totalCost));
+              if (rolls > 0) {
+                var perRoll = Math.round((totalCost / rolls) * 100) / 100;
+                subEl.textContent = 'فی رول قیمت: ' + fmtRs(perRoll);
+              } else {
+                subEl.textContent = '';
+              }
+            } else {
+              previewEl.textContent = 'کل مقدار (sq.ft) درج کریں';
+              subEl.textContent = '';
+            }
+          }
+        }
+
+        function updateStockRollCalc() {
+          var l = Math.max(0, parseFloat(byId('stockRollLen').value) || 0);
+          var w = Math.max(0, parseFloat(byId('stockRollWid').value) || 0);
+          var c = Math.max(0, parseFloat(byId('stockRollCnt').value) || 0);
+          var area = Math.round(l * w * c * 100) / 100;
+          byId('stockRollPreview').textContent = 'کل رقبہ: ' + area + ' sq.ft';
+          if (area > 0) byId('stockAddQty').value = area;
+          updateStockCostCalc();
+        }
+        ['stockRollLen', 'stockRollWid', 'stockRollCnt'].forEach(function (id) {
+          byId(id).addEventListener('input', updateStockRollCalc);
+        });
+        ['stockAddQty', 'stockUnitRate'].forEach(function (id) {
+          byId(id).addEventListener('input', updateStockCostCalc);
+        });
+        byId('stockRateMode').addEventListener('change', updateStockCostCalc);
+
+        function updateNewMatRollCalc() {
+          var l = Math.max(0, parseFloat(byId('newMatRollLen').value) || 0);
+          var w = Math.max(0, parseFloat(byId('newMatRollWid').value) || 0);
+          var c = Math.max(0, parseFloat(byId('newMatRollCnt').value) || 0);
+          var area = Math.round(l * w * c * 100) / 100;
+          byId('newMatRollPreview').textContent = 'کل رقبہ: ' + area + ' sq.ft';
+        }
+        ['newMatRollLen', 'newMatRollWid', 'newMatRollCnt'].forEach(function (id) {
+          byId(id).addEventListener('input', updateNewMatRollCalc);
+        });
+
+        byId('btnAddStock').addEventListener('click', function () {
+          var mat = state.materials.find(function (m) { return m.id === byId('stockMaterialSel').value; });
+          var qty = parseFloat(byId('stockAddQty').value) || 0;
+          if (!mat || qty <= 0) { toast('درست مقدار درج کریں'); return; }
+          mat.sqft = Math.round((Number(mat.sqft) + qty) * 100) / 100;
+          var cost = parseFloat(byId('stockCost').value) || 0;
+          var vendId = byId('stockVendorSel').value;
+          var d = todayStr();
+          if (cost > 0) {
+            state.purchases = state.purchases || [];
+            state.purchases.unshift({ id: 'p' + Date.now(), date: d, matId: mat.id, matName: mat.name, qty: qty, amount: cost, vendorId: vendId || '', note: byId('stockNote').value.trim() });
+          }
+          if (cost > 0 && vendId) {
+            var v = state.vendors.find(function (x) { return x.id === vendId; });
+            if (v) {
+              v.balance = Number(v.balance || 0) + cost;
+              v.history = v.history || [];
+              v.history.unshift({ date: d, label: 'اسٹاک خرید: ' + mat.name + ' (+' + qty + ')', amount: cost });
+            }
+          }
+          byId('stockAddQty').value = '';
+          byId('stockRollLen').value = '';
+          byId('stockRollWid').value = '';
+          byId('stockRollCnt').value = '';
+          byId('stockRollPreview').textContent = 'کل رقبہ: 0 sq.ft';
+          byId('stockUnitRate').value = '';
+          byId('stockRateMode').value = 'sqft';
+          byId('stockCostPreviewText').textContent = 'لاگت کا حساب: مقدار اور ریٹ درج کریں';
+          byId('stockCostSubText').textContent = '';
+          byId('stockCost').value = '';
+          byId('stockNote').value = '';
+          saveState();
+          renderAll();
+          toast('اسٹاک ایڈ ہو گیا');
+        });
+
+        byId('btnAddMaterial').addEventListener('click', function () {
+          var name = byId('newMatName').value.trim();
+          var unit = byId('newMatUnit').value || 'sq.ft';
+          var rate = parseFloat(byId('newMatRate').value) || 0;
+          if (!name || rate <= 0) { toast('نام اور ریٹ درج کریں'); return; }
+          var rl = Math.max(0, parseFloat(byId('newMatRollLen').value) || 0);
+          var rw = Math.max(0, parseFloat(byId('newMatRollWid').value) || 0);
+          var rc = Math.max(0, parseFloat(byId('newMatRollCnt').value) || 0);
+          var openingArea = Math.round(rl * rw * rc * 100) / 100;
+          state.materials.push({
+            id: 'm' + Date.now(),
+            name: name,
+            unit: unit,
+            rate: rate,
+            sqft: openingArea,
+            lowAlert: unit === 'L' ? 2 : 100,
+            vendorId: byId('newMatVendorSel').value || ''
+          });
+          byId('newMatName').value = '';
+          byId('newMatRate').value = '';
+          byId('newMatRollLen').value = '';
+          byId('newMatRollWid').value = '';
+          byId('newMatRollCnt').value = '';
+          byId('newMatRollPreview').textContent = 'کل رقبہ: 0 sq.ft';
+          saveState();
+          renderAll();
+          toast('نیا میٹریل شامل');
+        });
+
+        byId('closeEditMatModal').addEventListener('click', function () { byId('editMatModal').classList.add('hidden'); });
+        byId('btnSaveMatEdit').addEventListener('click', function () {
+          if (!isAdmin()) return;
+          var m = state.materials.find(function (x) { return x.id === byId('editMatId').value; });
+          if (!m) return;
+          m.name = byId('editMatName').value.trim() || m.name;
+          m.rate = Math.max(0, parseFloat(byId('editMatRate').value) || 0);
+          m.sqft = Math.max(0, parseFloat(byId('editMatSqft').value) || 0);
+          m.lowAlert = Math.max(0, parseFloat(byId('editMatLow').value) || 0);
+          byId('editMatModal').classList.add('hidden');
+          saveState();
+          renderAll();
+          toast('میٹریل اپ ڈیٹ');
+        });
+        byId('btnDeleteMat').addEventListener('click', function () {
+          if (!isAdmin() || state.materials.length <= 1) { toast('کم از کم ایک میٹریل ضروری ہے'); return; }
+          askConfirm('کیا آپ واقعی یہ میٹریل حذف کرنا چاہتے ہیں؟').then(function (ok) {
+            if (!ok) return;
+            state.materials = state.materials.filter(function (x) { return x.id !== byId('editMatId').value; });
+            byId('editMatModal').classList.add('hidden');
+            saveState();
+            renderAll();
+            toast('میٹریل حذف');
+          });
+        });
+
+        // Customers & Vendors
+        byId('khataSearch').addEventListener('input', renderAll);
+        function openNewCust() {
+          byId('custEditId').value = '';
+          byId('customerModalTitle').textContent = 'نیا کسٹمر و اوپننگ بقایا';
+          byId('custName').value = '';
+          byId('custPhone').value = '';
+          byId('custOpening').value = '';
+          byId('custNote').value = '';
+          byId('customerModal').classList.remove('hidden');
+        }
+        byId('btnOpenNewCustomer').addEventListener('click', openNewCust);
+        byId('btnKhataNewCustomer').addEventListener('click', openNewCust);
+        byId('closeCustomerModal').addEventListener('click', function () { byId('customerModal').classList.add('hidden'); });
+        byId('btnSaveCustomer').addEventListener('click', function () {
+          var name = byId('custName').value.trim();
+          if (!name) { toast('کسٹمر کا نام درج کریں'); return; }
+          var editId = byId('custEditId').value;
+          if (editId) {
+            var c = state.customers.find(function (x) { return x.id === editId; });
+            if (c) {
+              c.name = name;
+              c.phone = byId('custPhone').value.trim();
+              c.openingDue = Math.max(0, parseFloat(byId('custOpening').value) || 0);
+              c.note = byId('custNote').value.trim();
+            }
+          } else {
+            state.customers.push({
+              id: 'c' + Date.now(),
+              name: name,
+              phone: byId('custPhone').value.trim(),
+              openingDue: Math.max(0, parseFloat(byId('custOpening').value) || 0),
+              note: byId('custNote').value.trim()
+            });
+          }
+          byId('customerModal').classList.add('hidden');
+          saveState();
+          renderAll();
+          toast('کسٹمر محفوظ');
+        });
+
+        byId('btnAddVendor').addEventListener('click', function () {
+          var name = byId('newVendName').value.trim();
+          if (!name) { toast('وینڈر کا نام درج کریں'); return; }
+          state.vendors.push({
+            id: 'v' + Date.now(),
+            name: name,
+            phone: byId('newVendPhone').value.trim(),
+            balance: Math.max(0, parseFloat(byId('newVendOpening').value) || 0),
+            history: []
+          });
+          byId('newVendName').value = '';
+          byId('newVendPhone').value = '';
+          byId('newVendOpening').value = '';
+          saveState();
+          renderAll();
+          toast('وینڈر محفوظ');
+        });
+
+        byId('closeActionModal').addEventListener('click', function () { byId('actionModal').classList.add('hidden'); });
+        byId('btnConfirmAction').addEventListener('click', function () {
+          if (!pendingAction) return;
+          var amt = Math.min(pendingAction.max, Math.max(0, parseFloat(byId('actionAmount').value) || 0));
+          var toBank = byId('actionChannel').value === 'BANK';
+          if (!amt) { toast('درست رقم درج کریں'); return; }
+          if (pendingAction.type === 'CUST_DUE') {
+            var c = state.customers.find(function (x) { return x.id === pendingAction.id; });
+            var rem = amt;
+            if (c && Number(c.openingDue) > 0) {
+              var take = Math.min(Number(c.openingDue), rem);
+              c.openingDue = Number(c.openingDue) - take;
+              rem -= take;
+            }
+            if (c && rem > 0) {
+              for (var i = 0; i < state.orders.length; i++) {
+                var o = state.orders[i];
+                if (String(o.customer || '').toLowerCase() === String(c.name || '').toLowerCase() && Number(o.balance) > 0) {
+                  var takeO = Math.min(Number(o.balance), rem);
+                  o.balance = Number(o.balance) - takeO;
+                  o.paidTotal = Number(o.paidTotal || 0) + takeO;
+                  rem -= takeO;
+                  if (rem <= 0) break;
+                }
+              }
+            }
+            if (toBank) state.bank += amt; else state.cash += amt;
+          } else {
+            var v = state.vendors.find(function (x) { return x.id === pendingAction.id; });
+            if (v) v.balance = Math.max(0, Number(v.balance || 0) - amt);
+            if (toBank) state.bank -= amt; else state.cash -= amt;
+          }
+          pendingAction = null;
+          byId('actionModal').classList.add('hidden');
+          saveState();
+          renderAll();
+          toast('محفوظ ہو گیا');
+        });
+
+        // Expenses CRUD
+        byId('btnAddExpense').addEventListener('click', function () {
+          var date = byId('expDate').value || todayStr();
+          var category = byId('expCategory').value || 'متفرق';
+          var title = byId('expTitle').value.trim();
+          var amount = parseFloat(byId('expAmount').value) || 0;
+          var notes = byId('expNotes').value.trim();
+          if (!title || amount <= 0) { toast('تفصیل اور درست رقم درج کریں'); return; }
+          state.expenses = state.expenses || [];
+          state.expenses.unshift({ id: 'e' + Date.now(), date: date, category: category, title: title, amount: amount, notes: notes });
+          byId('expTitle').value = '';
+          byId('expAmount').value = '';
+          byId('expNotes').value = '';
+          saveState();
+          renderAll();
+          toast('خرچ محفوظ ہو گیا');
+        });
+        byId('expSearch').addEventListener('input', renderExpenses);
+        byId('expFilterCat').addEventListener('change', renderExpenses);
+        byId('btnExpClearFilters').addEventListener('click', function () {
+          byId('expSearch').value = '';
+          byId('expFilterCat').value = 'ALL';
+          renderExpenses();
+        });
+        byId('closeEditExpModal').addEventListener('click', function () { byId('editExpModal').classList.add('hidden'); });
+        byId('btnSaveExpEdit').addEventListener('click', function () {
+          if (!isAdmin()) { toast('صرف ایڈمن'); return; }
+          var ex = (state.expenses || []).find(function (x) { return x.id === byId('editExpId').value; });
+          if (!ex) return;
+          var amt = parseFloat(byId('editExpAmount').value) || 0;
+          var title = byId('editExpTitle').value.trim();
+          if (!title || amt <= 0) { toast('تفصیل اور درست رقم درج کریں'); return; }
+          ex.date = byId('editExpDate').value || ex.date;
+          ex.category = byId('editExpCategory').value || ex.category;
+          ex.title = title;
+          ex.amount = amt;
+          ex.notes = byId('editExpNotes').value.trim();
+          byId('editExpModal').classList.add('hidden');
+          saveState();
+          renderAll();
+          toast('خرچ اپ ڈیٹ ہو گیا');
+        });
+        byId('btnDeleteExp').addEventListener('click', function () {
+          if (!isAdmin()) { toast('صرف ایڈمن'); return; }
+          var expId = byId('editExpId').value;
+          askConfirm('کیا آپ واقعی یہ خرچ حذف کرنا چاہتے ہیں؟').then(function (ok) {
+            if (!ok) return;
+            state.expenses = (state.expenses || []).filter(function (x) { return x.id !== expId; });
+            byId('editExpModal').classList.add('hidden');
+            saveState();
+            renderAll();
+            toast('خرچ حذف ہو گیا');
+          });
+        });
+
+        // Bank Deposits CRUD
+        byId('btnAddDeposit').addEventListener('click', function () {
+          var date = byId('depDate').value || todayStr();
+          var amount = parseFloat(byId('depAmount').value) || 0;
+          var bankName = byId('depBankName').value.trim() || state.settings.bankName || 'Meezan Bank';
+          var reference = byId('depReference').value.trim();
+          var note = byId('depNote').value.trim();
+          if (amount <= 0) { toast('درست ڈپازٹ رقم درج کریں'); return; }
+          state.bankDeposits = state.bankDeposits || [];
+          state.bankDeposits.unshift({
+            id: 'dep' + Date.now(),
+            date: date,
+            amount: amount,
+            bankName: bankName,
+            reference: reference,
+            note: note,
+            createdBy: sessionRole || 'admin',
+            createdAt: new Date().toISOString()
+          });
+          state.cash = Number(state.cash || 0) - amount;
+          state.bank = Number(state.bank || 0) + amount;
+          state.ledger.unshift({
+            id: 'l' + Date.now(),
+            date: date,
+            label: 'بینک ڈپازٹ: ' + bankName + (reference ? ' (' + reference + ')' : ''),
+            cashDelta: -amount,
+            bankDelta: amount
+          });
+          byId('depAmount').value = '';
+          byId('depReference').value = '';
+          byId('depNote').value = '';
+          saveState();
+          renderAll();
+          toast('کیش بینک میں جمع ہو گیا');
+        });
+        byId('depSearch').addEventListener('input', renderBankDeposits);
+        byId('depFromDate').addEventListener('change', renderBankDeposits);
+        byId('depToDate').addEventListener('change', renderBankDeposits);
+        byId('btnDepClearFilters').addEventListener('click', function () {
+          byId('depSearch').value = '';
+          byId('depFromDate').value = '';
+          byId('depToDate').value = '';
+          renderBankDeposits();
+        });
+        byId('closeEditDepModal').addEventListener('click', function () { byId('editDepModal').classList.add('hidden'); });
+        byId('btnSaveDepEdit').addEventListener('click', function () {
+          if (!isAdmin()) { toast('صرف ایڈمن'); return; }
+          var dep = (state.bankDeposits || []).find(function (x) { return x.id === byId('editDepId').value; });
+          if (!dep) return;
+          var newAmt = parseFloat(byId('editDepAmount').value) || 0;
+          if (newAmt <= 0) { toast('درست رقم درج کریں'); return; }
+          var diff = newAmt - Number(dep.amount || 0);
+          state.cash = Number(state.cash || 0) - diff;
+          state.bank = Number(state.bank || 0) + diff;
+          dep.date = byId('editDepDate').value || dep.date;
+          dep.amount = newAmt;
+          dep.bankName = byId('editDepBankName').value.trim() || dep.bankName;
+          dep.reference = byId('editDepReference').value.trim();
+          dep.note = byId('editDepNote').value.trim();
+          byId('editDepModal').classList.add('hidden');
+          saveState();
+          renderAll();
+          toast('ڈپازٹ اپ ڈیٹ ہو گیا');
+        });
+        byId('btnDeleteDep').addEventListener('click', function () {
+          if (!isAdmin()) { toast('صرف ایڈمن'); return; }
+          var dep = (state.bankDeposits || []).find(function (x) { return x.id === byId('editDepId').value; });
+          if (!dep) return;
+          askConfirm('کیا آپ واقعی یہ بینک ڈپازٹ حذف کرنا چاہتے ہیں؟ کیش بیلنس واپس ایڈجسٹ ہو جائے گا۔').then(function (ok) {
+            if (!ok) return;
+            state.cash = Number(state.cash || 0) + Number(dep.amount || 0);
+            state.bank = Number(state.bank || 0) - Number(dep.amount || 0);
+            state.bankDeposits = (state.bankDeposits || []).filter(function (x) { return x.id !== dep.id; });
+            byId('editDepModal').classList.add('hidden');
+            saveState();
+            renderAll();
+            toast('ڈپازٹ حذف ہو گیا');
+          });
+        });
+
+        // Reports
+        document.querySelectorAll('.rep-preset-btn').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var p = b.dataset.preset;
+            if (p === 'today') { byId('repFromDate').value = todayStr(); byId('repToDate').value = todayStr(); }
+            else if (p === 'week') { byId('repFromDate').value = weekStartStr(); byId('repToDate').value = todayStr(); }
+            else if (p === 'month') { byId('repFromDate').value = monthStartStr(); byId('repToDate').value = todayStr(); }
+            else { byId('repFromDate').value = ''; byId('repToDate').value = ''; }
+            renderReports();
+          });
+        });
+
+        document.querySelectorAll('.rep-tab').forEach(function (b) {
+          b.addEventListener('click', function () {
+            reportType = b.dataset.reptype;
+            document.querySelectorAll('.rep-tab').forEach(function (x) {
+              x.className = 'rep-tab btn-touch text-xs ' + (x.dataset.reptype === reportType ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-800');
+            });
+            byId('repFiltersCustomer').classList.toggle('hidden', reportType !== 'customer');
+            byId('repFiltersVendor').classList.toggle('hidden', reportType !== 'vendor');
+            byId('repFiltersStock').classList.toggle('hidden', reportType !== 'stock');
+            byId('repFiltersExpense').classList.toggle('hidden', reportType !== 'expense');
+            renderReports();
+          });
+        });
+
+        ['repFromDate', 'repToDate', 'repCustomerSel', 'repCustMode', 'repVendorSel', 'repStockMode', 'repExpCatSel'].forEach(function (id) {
+          byId(id).addEventListener('change', renderReports);
+        });
+
+        byId('btnPrintReport').addEventListener('click', function () { window.print(); });
+        byId('btnPrintInvoice').addEventListener('click', function () { window.print(); });
+
+        byId('btnExportCsv').addEventListener('click', function () {
+          var rng = getReportRange();
+          var from = rng.from;
+          var to = rng.to;
+          var rows = [];
+          if (reportType === 'daily') {
+            rows = [['ID', 'Date', 'Customer', 'Qty', 'Total', 'Balance']];
+            state.orders.filter(function (o) { return inRange(o.date, from, to); }).forEach(function (o) {
+              rows.push([o.id, o.date, o.customer, o.totalSqft, o.total, o.balance]);
+            });
+          } else if (reportType === 'customer') {
+            rows = [['Customer', 'Phone', 'OpeningDue', 'OrdersTotal', 'Balance']];
+            state.customers.forEach(function (c) {
+              var orders = state.orders.filter(function (o) { return String(o.customer || '').toLowerCase() === String(c.name || '').toLowerCase() && inRange(o.date, from, to); });
+              rows.push([c.name, c.phone || '', c.openingDue || 0, orders.reduce(function (s, o) { return s + Number(o.total || 0); }, 0), Number(c.openingDue || 0) + orders.reduce(function (s, o) { return s + Number(o.balance || 0); }, 0)]);
+            });
+          } else if (reportType === 'vendor') {
+            rows = [['Vendor', 'Phone', 'Balance']];
+            state.vendors.forEach(function (v) { rows.push([v.name, v.phone || '', v.balance || 0]); });
+          } else if (reportType === 'stock') {
+            rows = [['Material', 'Unit', 'Rate', 'Stock', 'Value']];
+            state.materials.forEach(function (m) { rows.push([m.name, m.unit || 'sq.ft', m.rate, m.sqft, Math.round(Number(m.sqft) * Number(m.rate))]); });
+          } else if (reportType === 'expense') {
+            var cat = byId('repExpCatSel').value || 'ALL';
+            rows = [['Date', 'Category', 'Title', 'Amount', 'Notes']];
+            (state.expenses || []).filter(function (e) { return inRange(e.date, from, to) && (cat === 'ALL' || e.category === cat); })
+              .forEach(function (e) { rows.push([e.date, e.category, e.title, e.amount, e.notes || '']); });
+          } else if (reportType === 'cash') {
+            rows = [['Date', 'BankName', 'Amount', 'Reference', 'Note', 'CreatedBy']];
+            (state.bankDeposits || []).filter(function (d) { return inRange(d.date, from, to); })
+              .forEach(function (d) { rows.push([d.date, d.bankName || '', d.amount, d.reference || '', d.note || '', d.createdBy || '']); });
+          } else {
+            var sales = state.orders.filter(function (o) { return inRange(o.date, from, to); }).reduce(function (s, o) { return s + Number(o.total || 0); }, 0);
+            var purch = (state.purchases || []).filter(function (p) { return inRange(p.date, from, to); }).reduce(function (s, p) { return s + Number(p.amount || 0); }, 0);
+            var totExp = (state.expenses || []).filter(function (e) { return inRange(e.date, from, to); }).reduce(function (s, e) { return s + Number(e.amount || 0); }, 0);
+            rows = [
+              ['FromDate', 'ToDate', 'TotalSales', 'TotalPurchases', 'TotalExpenses', 'NetProfitOrLoss'],
+              [from || 'ALL', to || 'ALL', sales, purch, totExp, sales - purch - totExp]
+            ];
+          }
+          var csv = rows.map(function (r) {
+            return r.map(function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
+          }).join('\n');
+          downloadFile(csv, 'flex-pos-' + reportType + '-' + todayStr() + '.csv', 'text/csv;charset=utf-8');
+          toast('CSV ڈاؤن لوڈ');
+        });
+
+        // Settings & Admin-only Backup/Restore
+        byId('btnSaveSettings').addEventListener('click', function () {
+          if (!isAdmin()) { toast('صرف ایڈمن'); return; }
+          state.settings.shopName = byId('cfgShopName').value.trim() || 'فلیکس پرنٹنگ شاپ';
+          state.settings.bankName = byId('cfgBankName').value.trim() || 'Meezan Bank';
+          state.settings.bankAccount = byId('cfgBankAcc').value.trim();
+          saveState();
+          renderAll();
+          toast('سیٹنگز محفوظ');
+        });
+
+        byId('btnSavePins').addEventListener('click', function () {
+          if (!isAdmin()) { toast('صرف ایڈمن'); return; }
+          var a = byId('cfgAdminPin').value.trim();
+          var ac = byId('cfgAdminPinConfirm').value.trim();
+          var m = byId('cfgManagerPin').value.trim();
+          var mc = byId('cfgManagerPinConfirm').value.trim();
+          if (!a && !m) { toast('نیا PIN درج کریں'); return; }
+          if (a) {
+            if (a.length < 4 || a !== ac) { toast('ایڈمن PIN درست نہیں'); return; }
+            var aSalt = randomSalt();
+            state.auth.adminSalt = aSalt;
+            state.auth.adminHash = hashPin(a, aSalt);
+          }
+          if (m) {
+            if (m.length < 4 || m !== mc) { toast('مینیجر PIN درست نہیں'); return; }
+            var mSalt = randomSalt();
+            state.auth.managerSalt = mSalt;
+            state.auth.managerHash = hashPin(m, mSalt);
+          }
+          saveState();
+          byId('cfgAdminPin').value = '';
+          byId('cfgAdminPinConfirm').value = '';
+          byId('cfgManagerPin').value = '';
+          byId('cfgManagerPinConfirm').value = '';
+          toast('PIN کامیابی سے تبدیل ہو گئے');
+        });
+
+        byId('btnDownloadBackupJson').addEventListener('click', function () {
+          if (!isAdmin()) { toast('صرف ایڈمن'); return; }
+          var json = JSON.stringify(state, null, 2);
+          var ok = downloadFile(json, 'flex-pos-backup-' + todayStr() + '.json', 'application/json;charset=utf-8');
+          setBackupStatus(ok ? 'JSON بیک اپ فائل ڈاؤن لوڈ ہو گئی۔' : 'ڈاؤن لوڈ ممکن نہ ہو سکا۔', !ok);
+          toast(ok ? 'JSON بیک اپ ڈاؤن لوڈ ہو گیا' : 'ڈاؤن لوڈ ممکن نہ ہو سکا');
+        });
+
+        byId('btnDashBackupJson').addEventListener('click', function () {
+          var json = JSON.stringify(state, null, 2);
+          var ok = downloadFile(json, 'flex-pos-backup-' + todayStr() + '.json', 'application/json;charset=utf-8');
+          toast(ok ? 'JSON بیک اپ فائل ڈاؤن لوڈ ہو گئی' : 'ڈاؤن لوڈ ممکن نہ ہو سکا');
+        });
+
+        byId('jsonRestoreFileInput').addEventListener('change', function (e) {
+          if (!isAdmin()) {
+            e.target.value = '';
+            toast('صرف ایڈمن');
+            return;
+          }
+          var input = e.target;
+          var file = input.files && input.files[0];
+          if (!file) return;
+          if (file.name.toLowerCase().slice(-5) !== '.json' && file.type !== 'application/json') {
+            setBackupStatus('براہ کرم درست .json فائل منتخب کریں۔', true);
+            input.value = '';
+            return;
+          }
+          var reader = new FileReader();
+          reader.onload = function () {
+            try {
+              var parsed = JSON.parse(String(reader.result || ''));
+              if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                throw new Error('Invalid JSON');
+              }
+              askConfirm('کیا آپ واقعی موجودہ ڈیٹا کو اس JSON فائل سے بدلنا چاہتے ہیں؟').then(function (ok) {
+                if (!ok) { input.value = ''; return; }
+                state = migrateState(parsed);
+                saveState();
+                renderAll();
+                setBackupStatus('فائل "' + file.name + '" سے ڈیٹا کامیابی سے ریسٹور ہو گیا۔', false);
+                toast('JSON بیک اپ ریسٹور ہو گیا');
+                input.value = '';
+              });
+            } catch (err) {
+              setBackupStatus('فائل درست نہیں ہے یا پڑھنے میں مسئلہ آیا۔', true);
+              input.value = '';
+            }
+          };
+          reader.onerror = function () {
+            setBackupStatus('فائل پڑھنے میں مسئلہ آیا۔', true);
+            input.value = '';
+          };
+          reader.readAsText(file);
+        });
+
+        // Invoice Modal
+        byId('closeInvoiceModal').addEventListener('click', function () { byId('invoiceModal').classList.add('hidden'); });
+        byId('btnCloseInv').addEventListener('click', function () { byId('invoiceModal').classList.add('hidden'); });
+        byId('btnShareInvWa').addEventListener('click', function () {
+          var o = state.orders.find(function (x) { return x.id === activeInvoiceId; });
+          if (!o) return;
+          var text = 'بل ' + o.id + ' — ' + o.customer + '\nمقدار: ' + Number(o.totalSqft).toFixed(2) + '\nکل: Rs. ' + o.total + '\nبقایا: Rs. ' + o.balance;
+          var d = String(o.phone || '').replace(/[^0-9]/g, '');
+          if (d.indexOf('0') === 0) d = '92' + d.slice(1);
+          window.open(d ? ('https://wa.me/' + d + '?text=' + encodeURIComponent(text)) : ('https://wa.me/?text=' + encodeURIComponent(text)), '_blank', 'noopener,noreferrer');
+        });
+
+        window.addEventListener('error', function (ev) {
+          showGlobalError(ev.message || 'Runtime Error');
+        });
+
+        // Boot: wait briefly for the shared cloud copy, then show the app
+        var booted = false;
+        var finishBoot = function () {
+          if (booted) return;
+          booted = true;
+          var loader = byId('cloudLoading');
+          if (loader) loader.classList.add('hidden');
+          syncAuthUI();
+        };
+        try {
+          cloudStart(finishBoot);
+          setTimeout(finishBoot, 4000);
+        } catch (e) {
+          finishBoot();
+        }
+      } catch (err) {
+        showGlobalError(err && err.message ? err.message : 'Init Error');
+      }
+    })();
+  </script>
+</body>
+</html>
